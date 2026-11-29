@@ -434,6 +434,32 @@ export async function addInvoice(
       jobId;
   }
 
+  /* Job-only invoice (no quote or contract): take the client from the job. */
+  if (
+    jobId &&
+    !clientId
+  ) {
+    const {
+      data: job,
+    } =
+      await supabase
+        .from(
+          "jobs"
+        )
+        .select(
+          "id, client_id"
+        )
+        .eq(
+          "id",
+          jobId
+        )
+        .maybeSingle();
+
+    clientId =
+      job?.client_id ??
+      clientId;
+  }
+
   if (
     !clientId
   ) {
