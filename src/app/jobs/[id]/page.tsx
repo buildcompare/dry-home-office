@@ -353,13 +353,11 @@ export default async function JobPage({
      ========================================================= */
 
   const quoteInvoices =
-    acceptedQuote
-      ? invoices.filter(
-          (invoice) =>
-            invoice.status !==
-              "Cancelled"
-        )
-      : [];
+    invoices.filter(
+      (invoice) =>
+        invoice.status !==
+          "Cancelled"
+    );
 
   const invoicedTotal = money(
     quoteInvoices.reduce(
@@ -414,9 +412,14 @@ export default async function JobPage({
       )
     );
 
+  /* Without a quote there is no approved value to cap against, so the
+     job is never treated as "fully invoiced" and further invoices can
+     still be raised. Payment and guarantee still use the job's invoices. */
   const fullyInvoiced =
-    approvedJobValue > 0 &&
-    remainingToInvoice <= 0.009;
+    acceptedQuote
+      ? approvedJobValue > 0 &&
+        remainingToInvoice <= 0.009
+      : false;
 
   const everyInvoicePaid =
     quoteInvoices.length > 0 &&
@@ -439,8 +442,8 @@ export default async function JobPage({
     );
 
   const financiallyComplete =
-    fullyInvoiced &&
-    everyInvoicePaid;
+    everyInvoicePaid &&
+    (acceptedQuote ? fullyInvoiced : invoicedTotal > 0);
 
   /* =========================================================
      GUARANTEE
@@ -517,7 +520,7 @@ export default async function JobPage({
         "Signed"
         ? `/invoices/new?contract=${linkedContract.id}`
         : `/invoices/new?quote=${acceptedQuote.id}`
-      : "/invoices/new";
+      : `/invoices/new?job=${job.id}`;
 
   /* =========================================================
      NEXT ACTION
@@ -630,6 +633,37 @@ export default async function JobPage({
       nextActionLabel =
         "Generate Guarantee";
     }
+  } else if (quoteInvoices.length > 0) {
+    /* Invoice-only job (no quotation): follow scheduling, payment and
+       guarantee from the invoices raised against the job. */
+    if (!hasWorkScheduled) {
+      nextActionTitle = "Schedule the Job";
+      nextActionDescription =
+        "This job has an invoice but no work booked yet. Add it to the Schedule — it will sync to Google Calendar like any other appointment.";
+      nextActionHref = scheduleWorkHref;
+      nextActionLabel = "Schedule job";
+    } else if (!everyInvoicePaid) {
+      nextActionTitle = "Awaiting Payment";
+      nextActionDescription =
+        `${formatCurrency(outstanding)} remains outstanding across the invoices for this job.`;
+      nextActionHref = `/invoices/${quoteInvoices[0].id}`;
+      nextActionLabel = "View Invoices";
+    } else if (linkedGuarantee) {
+      nextActionTitle = "Job Financially Complete";
+      nextActionDescription =
+        "The invoices for this job have been paid and the guarantee has been created.";
+      nextActionHref = `/guarantees/${linkedGuarantee.id}`;
+      nextActionLabel = "View Guarantee";
+    } else if (guaranteeSourceInvoice) {
+      nextActionTitle = "Generate the Guarantee";
+      nextActionDescription =
+        "The invoices for this job have been paid in full.";
+      nextActionHref = `/guarantees/new?invoice=${guaranteeSourceInvoice.id}`;
+      nextActionLabel = "Generate Guarantee";
+    }
+  } else if (!latestQuote) {
+    nextActionDescription =
+      "You can create a quotation as usual, or raise an invoice and schedule the job directly if no quote is needed.";
   }
 
   return (
@@ -718,10 +752,26 @@ export default async function JobPage({
                     </Link>
 
                     <Link
+                      href={scheduleWorkHref}
+                      className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Schedule job
+                    </Link>
+
+                    <Link
                       href={`/quotes/new?job=${job.id}`}
                       className="rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700"
                     >
                       + Create Quote
+                    </Link>
+
+                    <Link
+                      href={createInvoiceHref}
+                      className="rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
+                    >
+                      {quoteInvoices.length > 0
+                        ? "Create Another Invoice"
+                        : "Create Invoice"}
                     </Link>
                   </>
                 )}
@@ -915,11 +965,13 @@ export default async function JobPage({
                 value={
                   fullyInvoiced
                     ? "Fully invoiced"
-                    : quoteInvoices.length > 0
-                      ? "Part invoiced"
-                      : "Not invoiced"
+                    : !acceptedQuote && quoteInvoices.length > 0
+                      ? "Invoiced"
+                      : quoteInvoices.length > 0
+                        ? "Part invoiced"
+                        : "Not invoiced"
                 }
-                complete={fullyInvoiced}
+                complete={fullyInvoiced || (!acceptedQuote && quoteInvoices.length > 0)}
               />
               <WorkflowStep
                 title="Paid"
@@ -1241,43 +1293,94 @@ export default async function JobPage({
               </div>
             </section>
           ) : (
-            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Job Hub
-              </p>
+            <section className="mt-8 overflow-hidden rounded-2xl bg-white shadow-sm">
+              <div className="p-6">
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                  Job Hub
+                </p>
 
-              <h2 className="mt-2 text-xl font-semibold text-slate-900">
-                Waiting for an Accepted Quote
-              </h2>
+                <h2 className="mt-2 text-2xl font-bold text-slate-900">
+                  Invoice and schedule without a quote
+                </h2>
 
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-                Once a quote is accepted, this area becomes the live Job Hub with scheduling, contract, invoicing, payment and guarantee controls.
-              </p>
+                <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
+                  Some jobs only need an invoice, not a quotation. You can put the work on the Schedule (it syncs to Google Calendar) and raise an invoice directly from here. A quote is still available if you need one.
+                </p>
 
-              <div className="mt-5 flex flex-wrap gap-3">
-                {latestQuote ? (
+                <div className="mt-6 flex flex-wrap gap-3">
                   <Link
-                    href={`/quotes/${latestQuote.id}`}
+                    href={scheduleWorkHref}
                     className="rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700"
                   >
-                    View Latest Quote
+                    Schedule job
                   </Link>
-                ) : (
-                  <Link
-                    href={`/quotes/new?job=${job.id}`}
-                    className="rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700"
-                  >
-                    Create Quote
-                  </Link>
-                )}
 
-                <Link
-                  href={`/schedule/new?job=${job.id}&type=Survey`}
-                  className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Schedule Survey
-                </Link>
+                  <Link
+                    href={createInvoiceHref}
+                    className="rounded-lg bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
+                  >
+                    {quoteInvoices.length > 0
+                      ? "Create Another Invoice"
+                      : "Create Invoice"}
+                  </Link>
+
+                  {latestQuote ? (
+                    <Link
+                      href={`/quotes/${latestQuote.id}`}
+                      className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      View Latest Quote
+                    </Link>
+                  ) : (
+                    <Link
+                      href={`/quotes/new?job=${job.id}`}
+                      className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Create Quote
+                    </Link>
+                  )}
+
+                  <Link
+                    href={`/schedule/new?job=${job.id}&type=Survey`}
+                    className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Schedule Survey
+                  </Link>
+
+                  {linkedGuarantee ? (
+                    <Link
+                      href={`/guarantees/${linkedGuarantee.id}`}
+                      className="rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800"
+                    >
+                      View Guarantee
+                    </Link>
+                  ) : guaranteeSourceInvoice ? (
+                    <Link
+                      href={`/guarantees/new?invoice=${guaranteeSourceInvoice.id}`}
+                      className="rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800"
+                    >
+                      Generate Guarantee
+                    </Link>
+                  ) : null}
+                </div>
               </div>
+
+              {quoteInvoices.length > 0 && (
+                <div className="grid gap-px bg-slate-200 md:grid-cols-3">
+                  <WorkflowStat
+                    title="Invoiced"
+                    value={formatCurrency(invoicedTotal)}
+                  />
+                  <WorkflowStat
+                    title="Paid"
+                    value={formatCurrency(paidTotal)}
+                  />
+                  <WorkflowStat
+                    title="Outstanding"
+                    value={formatCurrency(outstanding)}
+                  />
+                </div>
+              )}
             </section>
           )}
 
@@ -2043,21 +2146,24 @@ export default async function JobPage({
             title="Invoices"
             subtitle={`${invoices.length} invoices linked to this job`}
             action={
-              acceptedQuote &&
               !fullyInvoiced ? (
                 <div className="flex flex-wrap gap-2">
-                  <Link
-                    href={`${createInvoiceHref}&portion=deposit`}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    25% deposit
-                  </Link>
-                  <Link
-                    href={`${createInvoiceHref}&portion=final`}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Final balance
-                  </Link>
+                  {acceptedQuote && (
+                    <>
+                      <Link
+                        href={`${createInvoiceHref}&portion=deposit`}
+                        className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        25% deposit
+                      </Link>
+                      <Link
+                        href={`${createInvoiceHref}&portion=final`}
+                        className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Final balance
+                      </Link>
+                    </>
+                  )}
                   <Link
                     href={createInvoiceHref}
                     className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"

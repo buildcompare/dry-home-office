@@ -105,54 +105,68 @@ export default async function NewGuaranteePage({
     );
   }
 
-  if (
-    !invoice.quote_id
-  ) {
-    redirect(
-      `/invoices/${invoice.id}?error=This%20invoice%20is%20not%20linked%20to%20an%20accepted%20quote.%20Guarantees%20are%20created%20once%20the%20approved%20job%20is%20financially%20complete`
-    );
-  }
-
   /* =========================================================
-     QUOTE
+     QUOTE (optional — invoice-only jobs have no quote)
      ========================================================= */
 
-  const {
-    data: quote,
-    error:
-      quoteError,
-  } =
-    await supabase
-      .from(
-        "quotes"
-      )
-      .select(`
-        id,
-        quote_number,
-        title,
-        description,
-        status,
-        amount,
-        job_id
-      `)
-      .eq(
-        "id",
-        invoice.quote_id
-      )
-      .single();
+  let quote: {
+    id: string;
+    quote_number: string | null;
+    title: string | null;
+    description: string | null;
+    status: string;
+    amount: number | string | null;
+    job_id: string | null;
+  } | null = null;
 
   if (
-    quoteError ||
-    !quote
+    invoice.quote_id
+  ) {
+    const {
+      data: quoteRow,
+      error:
+        quoteError,
+    } =
+      await supabase
+        .from(
+          "quotes"
+        )
+        .select(`
+          id,
+          quote_number,
+          title,
+          description,
+          status,
+          amount,
+          job_id
+        `)
+        .eq(
+          "id",
+          invoice.quote_id
+        )
+        .single();
+
+    if (
+      quoteError ||
+      !quoteRow
+    ) {
+      redirect(
+        `/invoices/${invoice.id}?error=The%20linked%20quote%20could%20not%20be%20found`
+      );
+    }
+
+    quote = quoteRow;
+  } else if (
+    !invoice.job_id
   ) {
     redirect(
-      `/invoices/${invoice.id}?error=The%20linked%20quote%20could%20not%20be%20found`
+      `/invoices/${invoice.id}?error=This%20invoice%20is%20not%20linked%20to%20a%20job.%20Guarantees%20are%20created%20once%20the%20job%20is%20financially%20complete`
     );
   }
 
   const resolvedJobId =
     invoice.job_id ||
-    quote.job_id ||
+    quote?.job_id ||
     null;
 
   /* =========================================================
@@ -231,7 +245,7 @@ export default async function NewGuaranteePage({
         ) =>
           !variation.quote_id ||
           variation.quote_id ===
-            quote.id
+            quote?.id
       );
   }
 
@@ -240,12 +254,14 @@ export default async function NewGuaranteePage({
      ========================================================= */
 
   const quoteTotal =
-    money(
-      Number(
-        quote.amount ??
-          0
-      )
-    );
+    quote
+      ? money(
+          Number(
+            quote.amount ??
+              0
+          )
+        )
+      : 0;
 
   const acceptedVariationValue =
     money(
@@ -263,7 +279,7 @@ export default async function NewGuaranteePage({
       )
     );
 
-  const approvedJobValue =
+  const quotedApprovedValue =
     money(
       quoteTotal +
         acceptedVariationValue
@@ -374,7 +390,7 @@ export default async function NewGuaranteePage({
         `)
         .eq(
           "quote_id",
-          quote.id
+          quote!.id
         )
         .neq(
           "status",
@@ -435,6 +451,11 @@ export default async function NewGuaranteePage({
         0
       )
     );
+
+  const approvedJobValue =
+    quote
+      ? quotedApprovedValue
+      : totalInvoiced;
 
   const remainingToInvoice =
     money(
@@ -646,21 +667,23 @@ export default async function NewGuaranteePage({
   const defaultTitle =
     job?.title ||
     contract?.title ||
-    quote.title ||
+    quote?.title ||
     invoice.title ||
     "Works Guarantee";
 
   const defaultCoveredWorks =
     job?.description ||
     contract?.description ||
-    quote.description ||
+    quote?.description ||
     invoice.description ||
     "";
 
   const backHref =
     resolvedJobId
       ? `/jobs/${resolvedJobId}`
-      : `/quotes/${quote.id}`;
+      : quote
+        ? `/quotes/${quote.id}`
+        : `/invoices/${invoice.id}`;
 
   return (
     <div className="flex min-h-screen bg-slate-100">
@@ -734,33 +757,37 @@ export default async function NewGuaranteePage({
               </h2>
 
               <p className="mt-2 max-w-3xl text-sm leading-6 text-emerald-800">
-                The original quotation and all accepted variations have
-                been fully invoiced, and every active invoice for the job
-                has been paid in full.
+                {quote
+                  ? "The original quotation and all accepted variations have been fully invoiced, and every active invoice for the job has been paid in full."
+                  : "Every invoice for this job has been paid in full."}
               </p>
             </div>
 
-            <div className="grid gap-px bg-emerald-200 sm:grid-cols-2 lg:grid-cols-5">
-              <FinancialDetail
-                label="Original Quote"
-                value={formatCurrency(
-                  quoteTotal
-                )}
-              />
+            <div className={`grid gap-px bg-emerald-200 sm:grid-cols-2 ${quote ? "lg:grid-cols-5" : "lg:grid-cols-2"}`}>
+              {quote && (
+                <>
+                  <FinancialDetail
+                    label="Original Quote"
+                    value={formatCurrency(
+                      quoteTotal
+                    )}
+                  />
 
-              <FinancialDetail
-                label="Accepted Variations"
-                value={formatCurrency(
-                  acceptedVariationValue
-                )}
-              />
+                  <FinancialDetail
+                    label="Accepted Variations"
+                    value={formatCurrency(
+                      acceptedVariationValue
+                    )}
+                  />
 
-              <FinancialDetail
-                label="Approved Job Value"
-                value={formatCurrency(
-                  approvedJobValue
-                )}
-              />
+                  <FinancialDetail
+                    label="Approved Job Value"
+                    value={formatCurrency(
+                      approvedJobValue
+                    )}
+                  />
+                </>
+              )}
 
               <FinancialDetail
                 label="Invoiced"
@@ -884,8 +911,8 @@ export default async function NewGuaranteePage({
               <Detail
                 label="Quote"
                 value={
-                  quote.quote_number ||
-                  "Accepted quote"
+                  quote?.quote_number ||
+                  (quote ? "Accepted quote" : "No quote")
                 }
               />
 

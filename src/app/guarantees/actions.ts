@@ -172,67 +172,82 @@ export async function createGuarantee(
    * 3. Every active invoice on that job has been paid
    */
 
-  if (
-    !invoice.quote_id
-  ) {
-    redirect(
-      `/invoices/${invoiceId}?error=This%20invoice%20is%20not%20linked%20to%20an%20accepted%20quote.%20Guarantees%20are%20created%20once%20the%20approved%20job%20is%20financially%20complete`
-    );
-  }
-
   const quoteId =
-    invoice.quote_id;
+    invoice.quote_id ||
+    null;
 
   /* =========================================================
-     QUOTE
+     QUOTE (optional — invoice-only jobs have no quote)
      ========================================================= */
 
-  const {
-    data: quote,
-    error:
-      quoteError,
-  } =
-    await supabase
-      .from(
-        "quotes"
-      )
-      .select(`
-        id,
-        job_id,
-        amount,
-        status
-      `)
-      .eq(
-        "id",
-        quoteId
-      )
-      .single();
+  let quote: {
+    id: string;
+    job_id: string | null;
+    amount: number | string | null;
+    status: string;
+  } | null = null;
 
   if (
-    quoteError ||
-    !quote
+    quoteId
+  ) {
+    const {
+      data: quoteRow,
+      error:
+        quoteError,
+    } =
+      await supabase
+        .from(
+          "quotes"
+        )
+        .select(`
+          id,
+          job_id,
+          amount,
+          status
+        `)
+        .eq(
+          "id",
+          quoteId
+        )
+        .single();
+
+    if (
+      quoteError ||
+      !quoteRow
+    ) {
+      redirect(
+        `/invoices/${invoiceId}?error=The%20linked%20quote%20could%20not%20be%20found`
+      );
+    }
+
+    quote = quoteRow;
+  } else if (
+    !invoice.job_id
   ) {
     redirect(
-      `/invoices/${invoiceId}?error=The%20linked%20quote%20could%20not%20be%20found`
+      `/invoices/${invoiceId}?error=This%20invoice%20is%20not%20linked%20to%20a%20job.%20Guarantees%20are%20created%20once%20the%20job%20is%20financially%20complete`
     );
   }
 
   const resolvedJobId =
     invoice.job_id ||
-    quote.job_id ||
+    quote?.job_id ||
     null;
 
   const quoteTotal =
-    money(
-      Number(
-        quote.amount ??
-          0
-      )
-    );
+    quote
+      ? money(
+          Number(
+            quote.amount ??
+              0
+          )
+        )
+      : 0;
 
   if (
+    quote &&
     quoteTotal <=
-    0
+      0
   ) {
     redirect(
       `/invoices/${invoiceId}?error=The%20accepted%20quote%20does%20not%20have%20a%20valid%20value`
@@ -324,7 +339,7 @@ export async function createGuarantee(
       );
   }
 
-  const approvedJobValue =
+  const quotedApprovedValue =
     money(
       quoteTotal +
         acceptedVariationValue
@@ -471,6 +486,11 @@ export async function createGuarantee(
         0
       )
     );
+
+  const approvedJobValue =
+    quote
+      ? quotedApprovedValue
+      : totalInvoiced;
 
   const fullyInvoiced =
     approvedJobValue >
@@ -711,9 +731,13 @@ export async function createGuarantee(
     `/invoices/${invoiceId}`
   );
 
-  revalidatePath(
-    `/quotes/${quoteId}`
-  );
+  if (
+    quoteId
+  ) {
+    revalidatePath(
+      `/quotes/${quoteId}`
+    );
+  }
 
   if (
     invoice.client_id

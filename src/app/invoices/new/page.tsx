@@ -16,6 +16,7 @@ type SearchParams =
   Promise<{
     contract?: string;
     quote?: string;
+    job?: string;
     portion?: string;
   }>;
 
@@ -206,6 +207,10 @@ export default async function NewInvoicePage({
     params.quote ??
     "";
 
+  const selectedJobId =
+    params.job ??
+    "";
+
   const portion =
     params.portion === "deposit"
       ? "deposit"
@@ -371,24 +376,42 @@ export default async function NewInvoicePage({
     ) ??
     null;
 
+  const selectedJob =
+    jobs.find(
+      (job) =>
+        job.id === selectedJobId
+    ) ??
+    jobs.find(
+      (job) =>
+        job.id ===
+        (selectedQuote?.job_id ||
+          selectedContract?.job_id ||
+          "")
+    ) ??
+    null;
+
   const sourceClientId =
     selectedQuote?.client_id ||
     selectedContract?.client_id ||
+    selectedJob?.client_id ||
     "";
 
   const sourceJobId =
     selectedQuote?.job_id ||
     selectedContract?.job_id ||
+    selectedJob?.id ||
     "";
 
   const sourceTitle =
     selectedQuote?.title ||
     selectedContract?.title ||
+    selectedJob?.title ||
     "Invoice";
 
   const sourceDescription =
     selectedQuote?.description ||
     selectedContract?.description ||
+    selectedJob?.description ||
     "";
 
   /* =========================================================
@@ -669,6 +692,59 @@ export default async function NewInvoicePage({
           0
         )
       );
+  } else if (
+    sourceJobId
+  ) {
+    const {
+      data:
+        existingInvoices,
+      error:
+        existingInvoicesError,
+    } =
+      await supabase
+        .from(
+          "invoices"
+        )
+        .select(`
+          amount,
+          subtotal,
+          vat_amount,
+          status
+        `)
+        .eq(
+          "job_id",
+          sourceJobId
+        )
+        .neq(
+          "status",
+          "Cancelled"
+        );
+
+    if (
+      existingInvoicesError
+    ) {
+      throw new Error(
+        existingInvoicesError.message
+      );
+    }
+
+    alreadyInvoiced =
+      money(
+        (
+          existingInvoices ??
+          []
+        ).reduce(
+          (
+            sum,
+            invoice
+          ) =>
+            sum +
+            invoiceRowTotal(
+              invoice
+            ),
+          0
+        )
+      );
   }
 
   const remainingBalance =
@@ -883,7 +959,9 @@ export default async function NewInvoicePage({
           </h1>
 
           <p className="mt-1 text-sm text-slate-600">
-            Create a deposit, interim or final invoice from the approved job value.
+            {sourceJobId && !sourceQuoteId && !selectedContractId
+              ? "Create an invoice for this job. No quotation is needed — add the line items and VAT below. Payment is due on receipt unless you change the terms."
+              : "Create a deposit, interim or final invoice from the approved job value."}
           </p>
         </div>
 
@@ -1199,6 +1277,10 @@ export default async function NewInvoicePage({
                       </option>
                     )}
                 </select>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Quotes are optional. Leave this blank to invoice the job directly.
+                </p>
               </div>
 
               <div>
@@ -1311,7 +1393,10 @@ export default async function NewInvoicePage({
                     alreadyInvoiced >
                     0
                       ? "Interim"
-                      : "Deposit"
+                      : sourceQuoteId ||
+                          selectedContractId
+                        ? "Deposit"
+                        : "Final"
                   }
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
