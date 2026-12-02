@@ -1,7 +1,10 @@
 "use client";
 
+import EmailAttachmentsField, {
+  useEmailAttachmentState,
+} from "@/components/EmailAttachmentsField";
+
 import {
-  ChangeEvent,
   FormEvent,
   useEffect,
   useRef,
@@ -29,10 +32,6 @@ type ComposerData = {
   body: string;
   automaticAttachment: string;
 };
-
-const MAX_ATTACHMENTS = 5;
-const MAX_TOTAL_ATTACHMENT_SIZE =
-  4 * 1024 * 1024;
 
 export default function EmailQuoteButton({
   quoteId,
@@ -90,10 +89,8 @@ export default function EmailQuoteButton({
     "Quotation PDF"
   );
 
-  const [
-    attachments,
-    setAttachments,
-  ] = useState<File[]>([]);
+  const extras =
+    useEmailAttachmentState();
 
   const hasEmail =
     Boolean(recipient);
@@ -141,7 +138,7 @@ export default function EmailQuoteButton({
     setOpen(true);
     setLoading(true);
     setError(null);
-    setAttachments([]);
+    extras.reset();
 
     try {
       const response =
@@ -221,7 +218,7 @@ export default function EmailQuoteButton({
 
     setOpen(false);
     setError(null);
-    setAttachments([]);
+    extras.reset();
   }
 
   function resetTemplate() {
@@ -234,86 +231,6 @@ export default function EmailQuoteButton({
     );
 
     setError(null);
-  }
-
-  function handleAttachments(
-    event: ChangeEvent<HTMLInputElement>
-  ) {
-    const files =
-      Array.from(
-        event.target.files ||
-          []
-      );
-
-    event.target.value = "";
-
-    if (
-      files.length === 0
-    ) {
-      return;
-    }
-
-    const combined = [
-      ...attachments,
-      ...files,
-    ];
-
-    if (
-      combined.length >
-      MAX_ATTACHMENTS
-    ) {
-      setError(
-        `You can add up to ${MAX_ATTACHMENTS} extra attachments.`
-      );
-
-      return;
-    }
-
-    const totalSize =
-      combined.reduce(
-        (
-          total,
-          file
-        ) =>
-          total +
-          file.size,
-        0
-      );
-
-    if (
-      totalSize >
-      MAX_TOTAL_ATTACHMENT_SIZE
-    ) {
-      setError(
-        "Extra attachments must be under 4 MB in total."
-      );
-
-      return;
-    }
-
-    setAttachments(
-      combined
-    );
-
-    setError(null);
-  }
-
-  function removeAttachment(
-    index: number
-  ) {
-    setAttachments(
-      (
-        current
-      ) =>
-        current.filter(
-          (
-            _file,
-            fileIndex
-          ) =>
-            fileIndex !==
-            index
-        )
-    );
   }
 
   async function handleSubmit(
@@ -396,15 +313,24 @@ export default function EmailQuoteButton({
         body.trim()
       );
 
-      for (
-        const file of
-          attachments
-      ) {
-        formData.append(
-          "attachments",
-          file
-        );
+      const packed =
+        await extras.prepare();
+
+      if (!packed.ok) {
+        setError(packed.error);
+        setSending(false);
+        return;
       }
+
+      formData.set(
+        "attachment_refs",
+        JSON.stringify(packed.refs)
+      );
+
+      formData.set(
+        "send_as_links",
+        packed.sendAsLinks ? "1" : ""
+      );
 
       const response =
         await fetch(
@@ -719,73 +645,10 @@ export default function EmailQuoteButton({
                       </div>
                     </div>
 
-                    {attachments.length >
-                      0 && (
-                      <div className="mt-3 space-y-2">
-                        {attachments.map(
-                          (
-                            file,
-                            index
-                          ) => (
-                            <div
-                              key={`${file.name}-${file.size}-${index}`}
-                              className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-slate-700">
-                                  {
-                                    file.name
-                                  }
-                                </p>
-
-                                <p className="mt-1 text-xs text-slate-400">
-                                  {formatFileSize(
-                                    file.size
-                                  )}
-                                </p>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  removeAttachment(
-                                    index
-                                  )
-                                }
-                                disabled={
-                                  sending
-                                }
-                                className="text-xs font-semibold text-red-600 hover:text-red-800"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          )
-                        )}
-                      </div>
-                    )}
-
-                    <div className="mt-4">
-                      <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                        + Add Attachment
-
-                        <input
-                          type="file"
-                          multiple
-                          onChange={
-                            handleAttachments
-                          }
-                          disabled={
-                            sending
-                          }
-                          className="hidden"
-                        />
-                      </label>
-
-                      <p className="mt-2 text-xs text-slate-400">
-                        Up to 5 additional files, maximum 4 MB combined.
-                      </p>
-                    </div>
+                    <EmailAttachmentsField
+                                          {...extras.fieldProps}
+                                          disabled={sending}
+                                        />
                   </div>
                 </div>
 
@@ -824,29 +687,4 @@ export default function EmailQuoteButton({
       )}
     </>
   );
-}
-
-function formatFileSize(
-  bytes: number
-) {
-  if (
-    bytes <
-    1024
-  ) {
-    return `${bytes} B`;
-  }
-
-  if (
-    bytes <
-    1024 * 1024
-  ) {
-    return `${(
-      bytes / 1024
-    ).toFixed(1)} KB`;
-  }
-
-  return `${(
-    bytes /
-    (1024 * 1024)
-  ).toFixed(1)} MB`;
 }

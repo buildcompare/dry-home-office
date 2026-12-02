@@ -304,7 +304,7 @@ begin
         'staff_members', 'timesheet_weeks', 'timesheet_entries',
         'holiday_requests', 'schedule_events',
         -- later staff tables with their own per-user / per-employee rules
-        'lieu_taken', 'mailbox_connections'
+        'lieu_taken', 'mailbox_connections', 'email_attachment_shares'
       )
   loop
     if not exists (

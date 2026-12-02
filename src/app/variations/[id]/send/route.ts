@@ -6,6 +6,7 @@ import {
 import { Resend } from "resend";
 
 import { createClient } from "@/lib/supabase/server";
+import { packEmailAttachments, emailAttachmentsOrigin, toBase64Attachments } from "@/lib/email-attachments";
 import { emailSentMetadata, logRecordActivity } from "@/lib/activity";
 import {
   buildRecipientList,
@@ -23,11 +24,6 @@ type RouteProps = {
     id: string;
   }>;
 };
-
-const MAX_ATTACHMENTS = 5;
-
-const MAX_TOTAL_SIZE =
-  4 * 1024 * 1024;
 
 const FALLBACK_SUBJECT =
   "Variation {{variation_number}} from Dry Home Damp Proofing Solutions";
@@ -362,7 +358,7 @@ export async function POST(
       ) ?? ""
     ).trim();
 
-  const body =
+  let body =
     String(
       formData.get(
         "body"
@@ -433,29 +429,18 @@ export async function POST(
     );
   }
 
-  const attachmentFiles =
-    formData
-      .getAll(
-        "attachments"
-      )
-      .filter(
-        (
-          value
-        ): value is File =>
-          value instanceof
-          File &&
-          value.size >
-            0
-      );
+  const packedAttachments =
+    await packEmailAttachments(
+      supabase,
+      formData,
+      emailAttachmentsOrigin(request) || appUrl
+    );
 
-  if (
-    attachmentFiles.length >
-    MAX_ATTACHMENTS
-  ) {
+  if (!packedAttachments.ok) {
     return NextResponse.json(
       {
         error:
-          `You can attach a maximum of ${MAX_ATTACHMENTS} files.`,
+          packedAttachments.error,
       },
       {
         status: 400,
@@ -463,51 +448,14 @@ export async function POST(
     );
   }
 
-  const totalAttachmentSize =
-    attachmentFiles.reduce(
-      (
-        total,
-        file
-      ) =>
-        total +
-        file.size,
-      0
-    );
-
-  if (
-    totalAttachmentSize >
-    MAX_TOTAL_SIZE
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Attachments must be no more than 4 MB combined.",
-      },
-      {
-        status: 400,
-      }
-    );
+  if (packedAttachments.linksText) {
+    body =
+      `${body}\n\n${packedAttachments.linksText}`;
   }
 
   const attachments =
-    await Promise.all(
-      attachmentFiles.map(
-        async (
-          file
-        ) => ({
-          filename:
-            sanitizeFilename(
-              file.name
-            ),
-
-          content:
-            Buffer.from(
-              await file.arrayBuffer()
-            ).toString(
-              "base64"
-            ),
-        })
-      )
+    toBase64Attachments(
+      packedAttachments.attachments
     );
 
   const customerUrl =
@@ -1102,23 +1050,6 @@ function formatCurrency(
     Number(
       value ?? 0
     )
-  );
-}
-
-function sanitizeFilename(
-  value: string
-) {
-  const cleaned =
-    value
-      .replace(
-        /[\r\n]/g,
-        ""
-      )
-      .trim();
-
-  return (
-    cleaned ||
-    "attachment"
   );
 }
 

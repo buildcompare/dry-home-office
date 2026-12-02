@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition, type FormEvent } from "react";
 import { sendMailMessage, type SendState } from "@/lib/mail/actions";
-import { formatBytes, MAX_ATTACHMENT_BYTES } from "@/lib/mail/addresses";
+import EmailAttachmentsField, { useEmailAttachmentState } from "@/components/EmailAttachmentsField";
 
 export type ComposeDefaults = {
   mode: "new" | "reply" | "replyall" | "forward";
@@ -22,14 +22,32 @@ const field =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#252525] focus:ring-2 focus:ring-[#f29e23]/40";
 
 export default function ComposeForm({ defaults, cancelHref }: { defaults: ComposeDefaults; cancelHref: string }) {
-  const [state, action, pending] = useActionState<SendState, FormData>(sendMailMessage, { error: null });
-  const [files, setFiles] = useState<{ name: string; size: number }[]>([]);
+  const [state, action] = useActionState<SendState, FormData>(sendMailMessage, { error: null });
+  const [pending, startTransition] = useTransition();
   const [showCc, setShowCc] = useState(Boolean(defaults.cc));
-  const total = files.reduce((sum, f) => sum + f.size, 0);
+  const [uploading, setUploading] = useState(false);
+  const extras = useEmailAttachmentState();
   const title = { new: "New email", reply: "Reply", replyall: "Reply all", forward: "Forward" }[defaults.mode];
 
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setUploading(true);
+    try {
+      const packed = await extras.prepare();
+      if (!packed.ok) return;
+      const formData = new FormData(event.currentTarget);
+      formData.set("attachment_refs", JSON.stringify(packed.refs));
+      formData.set("send_as_links", packed.sendAsLinks ? "1" : "");
+      startTransition(() => action(formData));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  const busy = pending || uploading;
+
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={onSubmit} className="space-y-3">
       <h2 className="text-lg font-semibold text-[#252525]">{title}</h2>
       {state.error && (
         <p className="rounded-xl border-l-4 border-[#be1e2d] bg-white p-3 text-sm font-medium text-[#be1e2d] shadow-sm" role="alert">
@@ -72,22 +90,8 @@ export default function ComposeForm({ defaults, cancelHref }: { defaults: Compos
       </label>
 
       <div className="rounded-xl bg-slate-50 p-3 text-sm">
-        <label className="font-medium text-slate-700">
-          Attachments
-          <input
-            type="file"
-            name="attachments"
-            multiple
-            className="mt-1 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#252525] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
-            onChange={(event) => setFiles(Array.from(event.target.files ?? []).map((f) => ({ name: f.name, size: f.size })))}
-          />
-        </label>
-        {files.length > 0 && (
-          <p className={`mt-1 text-xs ${total > MAX_ATTACHMENT_BYTES ? "font-semibold text-[#be1e2d]" : "text-slate-500"}`}>
-            {files.length} file{files.length === 1 ? "" : "s"}, {formatBytes(total)}
-            {total > MAX_ATTACHMENT_BYTES && " – too large to upload; please keep new attachments under 3.5 MB in total."}
-          </p>
-        )}
+        <p className="font-medium text-slate-700">Attachments</p>
+        <EmailAttachmentsField {...extras.fieldProps} disabled={busy} />
         {defaults.mode === "forward" && (defaults.originalAttachments ?? 0) > 0 && (
           <label className="mt-2 flex items-center gap-2 text-slate-700">
             <input type="checkbox" name="include_attachments" defaultChecked className="h-4 w-4 accent-[#be1e2d]" />
@@ -98,10 +102,10 @@ export default function ComposeForm({ defaults, cancelHref }: { defaults: Compos
 
       <div className="flex flex-wrap items-center gap-2">
         <button
-          disabled={pending || total > MAX_ATTACHMENT_BYTES}
+          disabled={busy}
           className="rounded-xl bg-[#be1e2d] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#a31926] disabled:opacity-60"
         >
-          {pending ? "Sending…" : "Send"}
+          {uploading ? "Preparing files…" : pending ? "Sending…" : "Send"}
         </button>
         <Link href={cancelHref} className="rounded-lg px-4 py-3 text-sm font-semibold text-[#252525] hover:bg-slate-100">
           Cancel
