@@ -112,6 +112,11 @@ export async function updateSession(
     pathname.startsWith(
       "/v/"
     ) ||
+    // Customer download page for large email photos (token in the URL).
+    pathname === "/a" ||
+    pathname.startsWith(
+      "/a/"
+    ) ||
     // Privacy Policy and Terms of Use (needed for Google OAuth publishing).
     pathname === "/privacy" ||
     pathname === "/terms" ||

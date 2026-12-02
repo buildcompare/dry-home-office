@@ -3,6 +3,8 @@ import { Resend } from "resend";
 import { renderToBuffer } from "@react-pdf/renderer";
 
 import { createClient } from "@/lib/supabase/server";
+import { packEmailAttachments, emailAttachmentsOrigin, toBase64Attachments } from "@/lib/email-attachments";
+
 import { emailSentMetadata, logRecordActivity } from "@/lib/activity";
 import {
   buildRecipientList,
@@ -15,10 +17,6 @@ import QuotePdfDocument from "@/components/QuotePdfDocument";
 
 export const runtime =
   "nodejs";
-
-const MAX_ATTACHMENTS = 5;
-const MAX_TOTAL_ATTACHMENT_SIZE =
-  4 * 1024 * 1024;
 
 type RouteProps = {
   params: Promise<{
@@ -460,7 +458,7 @@ export async function POST(
         defaultSubject
     ).trim();
 
-  const body =
+  let body =
     String(
       formData?.get(
         "body"
@@ -512,88 +510,40 @@ export async function POST(
 
   /* =========================================================
      EXTRA ATTACHMENTS
+     Files are uploaded to Storage in the browser (bypassing
+     Vercel's ~4.5 MB request limit). Over 20 MB they go out
+     as a 30-day download link instead.
      ========================================================= */
 
-  const extraFiles =
+  const packedAttachments =
     formData
-      ? formData
-          .getAll(
-            "attachments"
-          )
-          .filter(
-            (
-              value
-            ): value is File =>
-              value instanceof
-              File &&
-              value.size >
-                0
-          )
-      : [];
+      ? await packEmailAttachments(
+          supabase,
+          formData,
+          emailAttachmentsOrigin(request)
+        )
+      : { ok: true as const, attachments: [], linksText: null, pageUrl: null };
 
-  if (
-    extraFiles.length >
-    MAX_ATTACHMENTS
-  ) {
+  if (!packedAttachments.ok) {
     return sendErrorResponse(
       wantsJson,
       id,
-      `You can add up to ${MAX_ATTACHMENTS} extra attachments.`,
+      packedAttachments.error,
       400
     );
   }
 
-  const totalExtraSize =
-    extraFiles.reduce(
-      (
-        total,
-        file
-      ) =>
-        total +
-        file.size,
-      0
-    );
-
-  if (
-    totalExtraSize >
-    MAX_TOTAL_ATTACHMENT_SIZE
-  ) {
-    return sendErrorResponse(
-      wantsJson,
-      id,
-      "Extra attachments must be under 4 MB in total.",
-      400
-    );
+  if (packedAttachments.linksText) {
+    body =
+      `${body}\n\n${packedAttachments.linksText}`;
   }
 
-  const extraAttachments: {
-    filename: string;
-    content: string;
-  }[] = [];
+  const extraAttachments =
+    toBase64Attachments(
+      packedAttachments.attachments
+    );
 
-  for (
-    const file of
-      extraFiles
-  ) {
-    const fileBuffer =
-      Buffer.from(
-        await file.arrayBuffer()
-      );
-
-    extraAttachments.push({
-      filename:
-        sanitiseAttachmentFilename(
-          file.name
-        ),
-
-      content:
-        fileBuffer.toString(
-          "base64"
-        ),
-    });
-  }
-
-  /* =========================================================
+/* =========================================================
      QUOTE ITEMS
      ========================================================= */
 
@@ -1541,27 +1491,6 @@ function buildQuoteFilename(
 
 /* =========================================================
    ATTACHMENT FILENAME
-   ========================================================= */
-
-function sanitiseAttachmentFilename(
-  filename: string
-) {
-  const cleaned =
-    filename
-      .replace(
-        /[\r\n]/g,
-        ""
-      )
-      .trim();
-
-  return (
-    cleaned ||
-    "attachment"
-  );
-}
-
-/* =========================================================
-   EMAIL VALIDATION
    ========================================================= */
 
 function isValidEmail(

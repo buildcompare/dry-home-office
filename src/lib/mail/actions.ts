@@ -12,7 +12,10 @@ import { mailKeyConfigured } from "@/lib/mail/crypto";
 import { isAllowedMailHost, mailDefaults } from "@/lib/mail/config";
 import { MailLoginError, appendToSent, deleteMessage, getAllAttachments, setRead, testImapLogin, withImap } from "@/lib/mail/imap";
 import { sendMail, testSmtpLogin } from "@/lib/mail/smtp";
-import { MAX_ATTACHMENT_BYTES, formatAddressList, parseAddressList, safeFolder, safeUid } from "@/lib/mail/addresses";
+import { formatAddressList, parseAddressList, safeFolder, safeUid } from "@/lib/mail/addresses";
+import { createClient } from "@/lib/supabase/server";
+import { packEmailAttachments, emailAttachmentsSiteOrigin } from "@/lib/email-attachments";
+import { EMAIL_ATTACHMENTS_MAX_BYTES } from "@/lib/email-attachments-shared";
 
 const BASES = { employee: "/staff/email", owner: "/email" } as const;
 
@@ -155,12 +158,12 @@ export async function sendMailMessage(_prev: SendState, formData: FormData): Pro
   const subject = text(formData, "subject").replace(/[\r\n]+/g, " ").trim().slice(0, 300);
   const body = text(formData, "body").slice(0, 200000);
 
-  const files = formData.getAll("attachments").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && (f as File).size > 0);
-  let totalBytes = files.reduce((sum, f) => sum + f.size, 0);
-  const attachments: { filename: string; content: Buffer; contentType?: string }[] = [];
-  for (const file of files) {
-    attachments.push({ filename: file.name || "attachment", content: Buffer.from(await file.arrayBuffer()), contentType: file.type || undefined });
-  }
+  const supabase = await createClient();
+  const packed = await packEmailAttachments(supabase, formData, await emailAttachmentsSiteOrigin());
+  if (!packed.ok) return { error: packed.error };
+  const bodyText = packed.linksText ? `${body}\n\n${packed.linksText}` : body;
+  const attachments: { filename: string; content: Buffer; contentType?: string }[] = [...packed.attachments];
+  let totalBytes = attachments.reduce((sum, file) => sum + file.content.length, 0);
 
   const mode = text(formData, "mode");
   const sourceFolder = safeFolder(text(formData, "source_folder"));
@@ -177,9 +180,9 @@ export async function sendMailMessage(_prev: SendState, formData: FormData): Pro
           attachments.push(a);
         }
       }
-      if (totalBytes > MAX_ATTACHMENT_BYTES * 3) throw new Error("too-big");
+      if (totalBytes > EMAIL_ATTACHMENTS_MAX_BYTES) throw new Error("too-big");
 
-      const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;white-space:pre-wrap">${escapeHtml(body)}</div>`;
+      const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;white-space:pre-wrap">${escapeHtml(bodyText)}</div>`;
       const raw = await sendMail(
         creds,
         {
@@ -188,7 +191,7 @@ export async function sendMailMessage(_prev: SendState, formData: FormData): Pro
           cc: cc.list.length ? formatAddressList(cc.list) : undefined,
           bcc: bcc.list.length ? formatAddressList(bcc.list) : undefined,
           subject: subject || "(no subject)",
-          text: body,
+          text: bodyText,
           html,
           inReplyTo,
           references,
@@ -201,7 +204,7 @@ export async function sendMailMessage(_prev: SendState, formData: FormData): Pro
   } catch (error) {
     failure =
       (error as Error).message === "too-big"
-        ? "The attachments are too large. Please keep them under about 10 MB in total."
+        ? "The attachments are too large (over 30 MB). Please remove some, or send them as download links."
         : error instanceof MailLoginError
           ? error.message
           : "The email couldn't be sent. Please try again.";

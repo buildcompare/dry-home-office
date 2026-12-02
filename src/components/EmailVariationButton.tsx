@@ -1,7 +1,10 @@
 "use client";
 
+import EmailAttachmentsField, {
+  useEmailAttachmentState,
+} from "@/components/EmailAttachmentsField";
+
 import {
-  ChangeEvent,
   FormEvent,
   useState,
 } from "react";
@@ -21,10 +24,6 @@ type ComposerPreview = {
   subject: string;
   body: string;
 };
-
-const MAX_ATTACHMENTS = 5;
-const MAX_TOTAL_SIZE =
-  4 * 1024 * 1024;
 
 export default function EmailVariationButton({
   variationId,
@@ -72,22 +71,15 @@ export default function EmailVariationButton({
     setTemplateBody,
   ] = useState("");
 
-  const [
-    attachments,
-    setAttachments,
-  ] = useState<File[]>([]);
-
-  const [
-    attachmentKey,
-    setAttachmentKey,
-  ] = useState(0);
+  const extras =
+    useEmailAttachmentState();
 
   const openComposer =
     async () => {
       setOpen(true);
       setLoading(true);
       setError("");
-      setAttachments([]);
+      extras.reset();
 
       try {
         const response =
@@ -181,88 +173,6 @@ export default function EmailVariationButton({
       setError("");
     };
 
-  const handleAttachments =
-    (
-      event: ChangeEvent<HTMLInputElement>
-    ) => {
-      setError("");
-
-      const selected =
-        Array.from(
-          event.target.files ??
-            []
-        );
-
-      if (
-        selected.length >
-        MAX_ATTACHMENTS
-      ) {
-        setError(
-          `You can attach a maximum of ${MAX_ATTACHMENTS} files.`
-        );
-
-        event.target.value =
-          "";
-
-        return;
-      }
-
-      const totalSize =
-        selected.reduce(
-          (
-            total,
-            file
-          ) =>
-            total +
-            file.size,
-          0
-        );
-
-      if (
-        totalSize >
-        MAX_TOTAL_SIZE
-      ) {
-        setError(
-          "Attachments must be no more than 4 MB combined."
-        );
-
-        event.target.value =
-          "";
-
-        return;
-      }
-
-      setAttachments(
-        selected
-      );
-    };
-
-  const removeAttachment =
-    (
-      index: number
-    ) => {
-      setAttachments(
-        (
-          current
-        ) =>
-          current.filter(
-            (
-              _file,
-              fileIndex
-            ) =>
-              fileIndex !==
-              index
-          )
-      );
-
-      setAttachmentKey(
-        (
-          current
-        ) =>
-          current + 1
-      );
-    };
-
   const handleSubmit =
     async (
       event: FormEvent<HTMLFormElement>
@@ -327,37 +237,6 @@ export default function EmailVariationButton({
         return;
       }
 
-      if (
-        attachments.length >
-        MAX_ATTACHMENTS
-      ) {
-        setError(
-          `You can attach a maximum of ${MAX_ATTACHMENTS} files.`
-        );
-        return;
-      }
-
-      const totalSize =
-        attachments.reduce(
-          (
-            total,
-            file
-          ) =>
-            total +
-            file.size,
-          0
-        );
-
-      if (
-        totalSize >
-        MAX_TOTAL_SIZE
-      ) {
-        setError(
-          "Attachments must be no more than 4 MB combined."
-        );
-        return;
-      }
-
       setSending(true);
 
       try {
@@ -384,15 +263,23 @@ export default function EmailVariationButton({
           cleanBody
         );
 
-        attachments.forEach(
-          (
-            file
-          ) => {
-            formData.append(
-              "attachments",
-              file
-            );
-          }
+        const packed =
+          await extras.prepare();
+
+        if (!packed.ok) {
+          setError(packed.error);
+          setSending(false);
+          return;
+        }
+
+        formData.set(
+          "attachment_refs",
+          JSON.stringify(packed.refs)
+        );
+
+        formData.set(
+          "send_as_links",
+          packed.sendAsLinks ? "1" : ""
         );
 
         const response =
@@ -679,72 +566,13 @@ export default function EmailVariationButton({
                   {/* ATTACHMENTS */}
 
                   <div className="mt-5">
-                    <label
-                      htmlFor="variation-email-attachments"
-                      className="mb-2 block text-sm font-semibold text-slate-700"
-                    >
-                      Add Attachments
-                    </label>
-
-                    <input
-                      key={
-                        attachmentKey
-                      }
-                      id="variation-email-attachments"
-                      type="file"
-                      multiple
-                      onChange={
-                        handleAttachments
-                      }
-                      className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm text-slate-600"
+                    <h3 className="mb-2 text-sm font-semibold text-slate-700">
+                      Attachments
+                    </h3>
+                    <EmailAttachmentsField
+                      {...extras.fieldProps}
+                      disabled={sending}
                     />
-
-                    <p className="mt-2 text-xs text-slate-400">
-                      Maximum 5 files, 4 MB combined.
-                    </p>
-
-                    {attachments.length >
-                      0 && (
-                      <div className="mt-3 space-y-2">
-                        {attachments.map(
-                          (
-                            file,
-                            index
-                          ) => (
-                            <div
-                              key={`${file.name}-${index}`}
-                              className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 px-4 py-3"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-slate-700">
-                                  {
-                                    file.name
-                                  }
-                                </p>
-
-                                <p className="mt-1 text-xs text-slate-400">
-                                  {formatFileSize(
-                                    file.size
-                                  )}
-                                </p>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  removeAttachment(
-                                    index
-                                  )
-                                }
-                                className="text-xs font-semibold text-red-600 hover:underline"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          )
-                        )}
-                      </div>
-                    )}
                   </div>
 
                   {/* ACTIONS */}
@@ -787,35 +615,4 @@ export default function EmailVariationButton({
       )}
     </>
   );
-}
-
-function formatFileSize(
-  bytes: number
-) {
-  if (
-    bytes <
-    1024
-  ) {
-    return `${bytes} bytes`;
-  }
-
-  if (
-    bytes <
-    1024 * 1024
-  ) {
-    return `${(
-      bytes /
-      1024
-    ).toFixed(
-      1
-    )} KB`;
-  }
-
-  return `${(
-    bytes /
-    (1024 *
-      1024)
-  ).toFixed(
-    1
-  )} MB`;
 }
