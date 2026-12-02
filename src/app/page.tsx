@@ -660,7 +660,7 @@ export default async function DashboardPage() {
               TOP CARDS
               ================================================= */}
 
-          <div className="grid w-full min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
             <DashboardCard
               title="Invoiced This Month"
               value={formatCurrency(
@@ -670,7 +670,8 @@ export default async function DashboardPage() {
                 monthLabel
               }
               href="/invoices"
-              borderClass={LOGO_BORDER.red}
+              tone="red"
+              icon="invoice"
             />
 
             <DashboardCard
@@ -682,7 +683,8 @@ export default async function DashboardPage() {
                 monthLabel
               }
               href="/quotes"
-              borderClass={LOGO_BORDER.gold}
+              tone="gold"
+              icon="quote"
             />
 
             <DashboardCard
@@ -692,7 +694,8 @@ export default async function DashboardPage() {
               )}
               description="Currently in progress"
               href="/jobs?view=active"
-              borderClass={LOGO_BORDER.charcoal}
+              tone="charcoal"
+              icon="jobs"
             />
 
             <DashboardCard
@@ -707,7 +710,8 @@ export default async function DashboardPage() {
                   : "appointments"
               }
               href="/schedule"
-              borderClass={LOGO_BORDER.gold}
+              tone="gold"
+              icon="calendar"
             />
 
             <DashboardCard
@@ -726,7 +730,9 @@ export default async function DashboardPage() {
                 overdueInvoices.length >
                 0
               }
-              borderClass={LOGO_BORDER.red}
+              tone="red"
+              icon="overdue"
+              className="col-span-2 lg:col-span-1"
             />
           </div>
 
@@ -1301,16 +1307,77 @@ export default async function DashboardPage() {
    DASHBOARD CARD
    ========================================================= */
 
-/*
- * Outline colours sampled from public/dryhome-logo-light.png: the
- * logo has three – red, gold and the charcoal of the DRYHOME text –
- * so red and gold repeat across the five circles.
- */
-const LOGO_BORDER = {
-  red: "border-[#be1e2d]",
-  gold: "border-[#f29e23]",
-  charcoal: "border-[#252525]",
+const STAT_TONE = {
+  red: {
+    chip: "bg-[#be1e2d]/10 text-[#be1e2d]",
+    bar: "bg-[#be1e2d]",
+  },
+  gold: {
+    chip: "bg-[#f29e23]/15 text-[#a86a0a]",
+    bar: "bg-[#f29e23]",
+  },
+  charcoal: {
+    chip: "bg-[#252525]/10 text-[#252525]",
+    bar: "bg-[#252525]",
+  },
 } as const;
+
+type StatTone = keyof typeof STAT_TONE;
+type StatIcon = "invoice" | "quote" | "jobs" | "calendar" | "overdue";
+
+function StatIconMark({ icon }: { icon: StatIcon }) {
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+
+  if (icon === "invoice") {
+    return (
+      <svg {...common}>
+        <path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v14.2l-2.2-1.2-2.3 1.2-2-1.2-2 1.2-2.3-1.2-2.2 1.2V5A1.5 1.5 0 0 1 7 3.5Z" />
+        <path d="M9 8h6M9 12h6M9 16h3" />
+      </svg>
+    );
+  }
+  if (icon === "quote") {
+    return (
+      <svg {...common}>
+        <path d="M8 4h8a2 2 0 0 1 2 2v9.5L14.5 20H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+        <path d="M10 9h4M10 13h2.5" />
+      </svg>
+    );
+  }
+  if (icon === "jobs") {
+    return (
+      <svg {...common}>
+        <path d="M8 10V7.5A2.5 2.5 0 0 1 10.5 5h3A2.5 2.5 0 0 1 16 7.5V10" />
+        <rect x="4.5" y="10" width="15" height="9.5" rx="2" />
+      </svg>
+    );
+  }
+  if (icon === "calendar") {
+    return (
+      <svg {...common}>
+        <rect x="4" y="5.5" width="16" height="14" rx="2" />
+        <path d="M4 10h16M8 3.5v4M16 3.5v4" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v5" />
+      <path d="M12 16h.01" />
+    </svg>
+  );
+}
 
 function DashboardCard({
   title,
@@ -1318,37 +1385,54 @@ function DashboardCard({
   description,
   href,
   danger = false,
-  borderClass = LOGO_BORDER.red,
+  tone = "red",
+  icon,
+  className = "",
 }: {
   title: string;
   value: string;
   description: string;
   href: string;
   danger?: boolean;
-  borderClass?: string;
+  tone?: StatTone;
+  icon: StatIcon;
+  className?: string;
 }) {
+  const colours = STAT_TONE[tone];
+
   return (
     <Link
       href={href}
-      className={`mx-auto flex aspect-square w-full max-w-full min-w-0 flex-col items-center justify-center overflow-hidden rounded-full border-[6px] ${borderClass} bg-white px-4 text-center shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:px-5`}
+      className={`group flex h-full min-h-[168px] flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md ${className}`}
     >
-      <p className="text-xs font-medium leading-tight text-slate-500">
-        {title}
-      </p>
+      <span
+        className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${colours.chip}`}
+      >
+        <StatIconMark icon={icon} />
+      </span>
 
       <p
-        className={`mt-1 text-2xl font-bold leading-none ${
-          danger
-            ? "text-red-800"
-            : "text-slate-900"
+        className={`mt-5 text-2xl font-bold tabular-nums leading-none tracking-tight ${
+          danger ? "text-[#be1e2d]" : "text-[#252525]"
         }`}
       >
         {value}
       </p>
 
-      <p className="mt-1 text-xs leading-tight text-slate-400">
+      <p className="mt-2 text-sm font-medium text-slate-600">
+        {title}
+      </p>
+
+      <p className="mt-0.5 text-xs text-slate-400">
         {description}
       </p>
+
+      <span
+        className={`mt-auto pt-4`}
+        aria-hidden="true"
+      >
+        <span className={`block h-1 w-10 rounded-full ${colours.bar}`} />
+      </span>
     </Link>
   );
 }
