@@ -64,18 +64,27 @@ assert.equal(fullTotals.total, 2340);
 
 const deposit = buildInvoiceItemsFromQuote({
   quoteLines,
+  quoteNumber: "QT-1001",
+  quoteTitle: "Basement tanking",
+  quoteTotal: 2340,
+  variations: [{ variation_number: "VAR-1", title: "Extra tanking", amount: 200 }],
   mode: "deposit",
 });
-assert.equal(deposit.length, 3);
-assert.equal(deposit[0].description, "Deposit (25%) – Chemical damp proof course");
-assert.equal(deposit[0].unit_price, 200);
-assert.equal(deposit[1].unit_price, 112.5);
-assert.equal(deposit[2].unit_price, 6.25);
-assert.equal(deposit[2].quantity, 10);
+assert.equal(deposit.length, 2);
+assert.deepEqual(deposit[0], {
+  description: "Deposit (25%) – Original quotation QT-1001 – Basement tanking",
+  quantity: 1,
+  unit: "item",
+  unit_price: 585,
+  item_type: "Labour",
+});
+assert.equal(deposit[1].description, "Deposit (25%) – VAR-1 – Extra tanking");
+assert.equal(deposit[1].unit_price, 50);
 
-const depositTotals = calculateInvoiceTotals(deposit, true, 20);
-assert.equal(depositTotals.subtotal, 487.5);
-assert.equal(depositTotals.total, 585);
+const depositTotals = calculateInvoiceTotals(deposit, false, 20);
+assert.equal(depositTotals.subtotal, 635);
+assert.equal(depositTotals.total, 635);
+assert.equal(depositTotals.vatAmount, 0);
 
 const final = buildInvoiceItemsFromQuote({
   quoteLines,
@@ -120,6 +129,40 @@ assert.equal(fallback[0].unit_price, 1200);
 
 assert.equal(previousInvoiceCreditNet({ amount: 585, vat_amount: 97.5 }), 487.5);
 assert.equal(previousInvoiceCreditNet({ subtotal: 487.5, amount: 585, vat_amount: 97.5 }), 487.5);
+assert.equal(
+  previousInvoiceCreditNet(
+    { subtotal: 585, amount: 585, vat_amount: 0, vat_enabled: false },
+    { vatEnabled: true, vatRate: 20 }
+  ),
+  487.5
+);
+assert.equal(
+  previousInvoiceCreditNet(
+    { subtotal: 487.5, amount: 487.5, vat_amount: 0, vat_enabled: false },
+    { vatEnabled: false, vatRate: 20 }
+  ),
+  487.5
+);
+
+const finalAfterLegacyDeposit = buildInvoiceItemsFromQuote({
+  quoteLines,
+  previousInvoices: [
+    {
+      invoice_number: "INV-0042",
+      invoice_type: "Deposit",
+      subtotal: 585,
+      vat_amount: 0,
+      amount: 585,
+      vat_enabled: false,
+    },
+  ],
+  mode: "final",
+  vatEnabled: true,
+  vatRate: 20,
+});
+assert.equal(finalAfterLegacyDeposit[3].description, "Less deposit paid (INV-0042)");
+assert.equal(finalAfterLegacyDeposit[3].unit_price, -487.5);
+assert.equal(calculateInvoiceTotals(finalAfterLegacyDeposit, true, 20).total, 1755);
 
 assert.equal(parseInvoicePortion("full"), "full");
 assert.equal(parseInvoicePortion("deposit"), "deposit");
