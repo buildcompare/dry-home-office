@@ -583,6 +583,7 @@ export default async function NewInvoicePage({
     amount?: number | string | null;
     subtotal?: number | string | null;
     vat_amount?: number | string | null;
+    vat_enabled?: boolean | null;
     status?: string;
   }[] = [];
 
@@ -601,6 +602,7 @@ export default async function NewInvoicePage({
           amount,
           subtotal,
           vat_amount,
+          vat_enabled,
           status
         `)
         .neq(
@@ -678,6 +680,7 @@ export default async function NewInvoicePage({
           amount,
           subtotal,
           vat_amount,
+          vat_enabled,
           status
         `)
         .eq(
@@ -735,6 +738,7 @@ export default async function NewInvoicePage({
           amount,
           subtotal,
           vat_amount,
+          vat_enabled,
           status
         `)
         .eq(
@@ -809,10 +813,10 @@ export default async function NewInvoicePage({
      SUGGESTED INVOICE LINES
 
      Converted quotes copy every quote line so the invoice
-     total matches the quote. Deposit invoices use the same
-     lines at 25%. A final invoice after a deposit also adds
-     a credit for the amount already invoiced. The
-     authoritative cap remains Approved Job Value.
+     total matches the quote. A 25% deposit still uses the
+     original single summary line. A final invoice after a
+     deposit also adds a credit for the amount already
+     invoiced. The authoritative cap remains Approved Job Value.
      ========================================================= */
 
   let quoteLines: {
@@ -860,6 +864,19 @@ export default async function NewInvoicePage({
       )
     : requestedPortion;
 
+  const defaultVatEnabled =
+    portion === "deposit"
+      ? false
+      : Boolean(
+          selectedQuote?.vat_enabled
+        );
+
+  const defaultVatRate =
+    Number(
+      selectedQuote?.vat_rate ??
+        20
+    ) || 20;
+
   const defaultItems: InvoiceDefaultItem[] =
     selectedQuote &&
     remainingBalance >
@@ -876,41 +893,30 @@ export default async function NewInvoicePage({
           previousInvoices:
             existingInvoiceRows,
           mode: portion || "full",
+          vatEnabled:
+            defaultVatEnabled,
+          vatRate:
+            defaultVatRate,
         })
       : [];
-
-  const defaultVatEnabled = Boolean(
-    selectedQuote?.vat_enabled
-  );
-
-  const defaultVatRate =
-    Number(
-      selectedQuote?.vat_rate ??
-        20
-    ) || 20;
 
   const itemsBanner =
     selectedQuote &&
     defaultItems.length >
-      0
-      ? portion === "deposit"
+      0 &&
+    portion !== "deposit"
+      ? alreadyInvoiced >
+          0
         ? {
             title:
-              "Deposit invoice from the quote",
-            body: "Every quote line has been added at 25%, with the same VAT setting as the quote. You can edit the lines before saving.",
+              "Quote lines copied, less amounts already invoiced",
+            body: "Every line from the quote has been added below, plus a credit for each invoice already raised against this job. You can edit the lines before saving. The total should match the remaining approved balance.",
           }
-        : alreadyInvoiced >
-            0
-          ? {
-              title:
-                "Quote lines copied, less amounts already invoiced",
-              body: "Every line from the quote has been added below, plus a credit for each invoice already raised against this job. You can edit the lines before saving. The total should match the remaining approved balance.",
-            }
-          : {
-              title:
-                "Quote lines copied onto this invoice",
-              body: "Every line from the quote has been added below, including quantities, prices and the quote's VAT setting, so the total matches the quote. You can edit the lines before saving.",
-            }
+        : {
+            title:
+              "Quote lines copied onto this invoice",
+            body: "Every line from the quote has been added below, including quantities, prices and the quote's VAT setting, so the total matches the quote. You can edit the lines before saving.",
+          }
       : null;
 
     const portionTotal = money(

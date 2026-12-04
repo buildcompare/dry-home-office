@@ -1,11 +1,12 @@
 /*
  * Build editable invoice lines from a quote, used by the New Invoice
  * form so a quote can be converted with the same descriptions, quantities
- * and prices. Deposit and final-balance invoices use the same lines,
- * with a 25% split or a credit for amounts already invoiced.
+ * and prices. A 25% deposit still uses the original single summary
+ * line (plus any variation summaries). Final-balance invoices use the
+ * quote lines plus a credit for amounts already invoiced.
  */
 
-import { money } from "@/lib/money";
+import { invoiceRowTotal, money } from "@/lib/money";
 
 export type InvoiceQuoteItem = {
   description: string;
@@ -36,6 +37,7 @@ export type PreviousInvoiceSource = {
   subtotal?: number | string | null;
   vat_amount?: number | string | null;
   amount?: number | string | null;
+  vat_enabled?: boolean | null;
 };
 
 export type InvoiceFromQuoteMode = "full" | "deposit" | "final";
@@ -120,22 +122,93 @@ function creditLabel(invoice: PreviousInvoiceSource) {
 /**
  * Credit the ex-VAT amount already invoiced so that, with the same VAT
  * setting as the quote, the invoice total matches the remaining balance.
+ *
+ * Older deposit invoices stored 25% of the gross quote total with VAT
+ * switched off. When the new invoice has VAT, that gross figure is
+ * converted back to a net credit so "Less deposit paid" still leaves
+ * the correct remaining balance.
  */
-export function previousInvoiceCreditNet(invoice: PreviousInvoiceSource) {
+export function previousInvoiceCreditNet(
+  invoice: PreviousInvoiceSource,
+  next?: { vatEnabled: boolean; vatRate: number }
+) {
   const subtotal = money(Number(invoice.subtotal ?? 0));
+  const vatAmount = money(Number(invoice.vat_amount ?? 0));
+  const amount = money(Number(invoice.amount ?? 0));
+  const gross = amount !== 0 ? amount : money(subtotal + vatAmount);
+  const previousVatOn = Boolean(invoice.vat_enabled) || vatAmount > 0;
+  const nextVatOn = Boolean(next?.vatEnabled) && Number(next?.vatRate ?? 0) > 0;
+
+  if (nextVatOn && !previousVatOn && gross !== 0) {
+    return money(gross / (1 + Number(next!.vatRate) / 100));
+  }
 
   if (subtotal !== 0) {
     return subtotal;
   }
 
-  const vatAmount = money(Number(invoice.vat_amount ?? 0));
-  const amount = money(Number(invoice.amount ?? 0));
-
-  if (amount !== 0) {
-    return money(amount - vatAmount);
+  if (gross !== 0) {
+    return money(gross - vatAmount);
   }
 
   return 0;
+}
+
+function remainingAfterInvoiced(value: number, alreadyAllocated: number) {
+  const allocated = Math.min(value, Math.max(0, alreadyAllocated));
+  return {
+    remaining: money(Math.max(0, value - allocated)),
+    leftover: money(Math.max(0, alreadyAllocated - allocated)),
+  };
+}
+
+function depositSummaryItems(options: {
+  quoteNumber?: string | null;
+  quoteTitle?: string | null;
+  quoteTotal?: number;
+  variations?: VariationSourceLine[];
+  previousInvoices?: PreviousInvoiceSource[];
+}): InvoiceQuoteItem[] {
+  let allocated = money(
+    (options.previousInvoices ?? []).reduce(
+      (sum, invoice) => sum + invoiceRowTotal(invoice),
+      0
+    )
+  );
+
+  const original = remainingAfterInvoiced(money(options.quoteTotal ?? 0), allocated);
+  allocated = original.leftover;
+
+  const items: InvoiceQuoteItem[] = [];
+  const quoteItem = fallbackQuoteItem(
+    options.quoteNumber,
+    options.quoteTitle,
+    original.remaining
+  );
+  if (quoteItem) {
+    items.push(quoteItem);
+  }
+
+  for (const variation of options.variations ?? []) {
+    const value = money(Number(variation.amount ?? 0));
+    const slice = remainingAfterInvoiced(value, allocated);
+    allocated = slice.leftover;
+
+    if (slice.remaining <= 0) {
+      continue;
+    }
+
+    const item = variationItem({ ...variation, amount: slice.remaining });
+    if (item) {
+      items.push(item);
+    }
+  }
+
+  return items.map((item) => ({
+    ...item,
+    unit_price: money(Number(item.unit_price || 0) / 4),
+    description: `Deposit (25%) – ${item.description}`,
+  }));
 }
 
 export function buildInvoiceItemsFromQuote(options: {
@@ -146,7 +219,13 @@ export function buildInvoiceItemsFromQuote(options: {
   variations?: VariationSourceLine[];
   previousInvoices?: PreviousInvoiceSource[];
   mode: InvoiceFromQuoteMode;
+  vatEnabled?: boolean;
+  vatRate?: number;
 }): InvoiceQuoteItem[] {
+  if (options.mode === "deposit") {
+    return depositSummaryItems(options);
+  }
+
   const quoteItems = [...options.quoteLines]
     .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0))
     .map(quoteItem)
@@ -165,17 +244,14 @@ export function buildInvoiceItemsFromQuote(options: {
     }
   }
 
-  if (options.mode === "deposit") {
-    return items.map((item) => ({
-      ...item,
-      unit_price: money(Number(item.unit_price || 0) / 4),
-      description: `Deposit (25%) – ${item.description}`,
-    }));
-  }
-
   if (options.mode === "full" || options.mode === "final") {
+    const nextVat = {
+      vatEnabled: Boolean(options.vatEnabled),
+      vatRate: Number(options.vatRate ?? 20) || 20,
+    };
+
     for (const invoice of options.previousInvoices ?? []) {
-      const credit = previousInvoiceCreditNet(invoice);
+      const credit = previousInvoiceCreditNet(invoice, nextVat);
 
       if (credit === 0) {
         continue;
