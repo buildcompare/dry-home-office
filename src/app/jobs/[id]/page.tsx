@@ -522,6 +522,23 @@ export default async function JobPage({
         : `/invoices/new?quote=${acceptedQuote.id}`
       : `/invoices/new?job=${job.id}`;
 
+  const convertInvoiceHref =
+    acceptedQuote
+      ? `${createInvoiceHref}&portion=${
+          quoteInvoices.length > 0
+            ? "final"
+            : "full"
+        }`
+      : createInvoiceHref;
+
+  const convertInvoiceLabel =
+    acceptedQuote &&
+    quoteInvoices.length === 0
+      ? "Convert to invoice"
+      : quoteInvoices.length > 0
+        ? "Create Another Invoice"
+        : "Create Invoice";
+
   /* =========================================================
      NEXT ACTION
      ========================================================= */
@@ -580,12 +597,10 @@ export default async function JobPage({
         )} remains available to invoice against the approved job value.`;
 
       nextActionHref =
-        createInvoiceHref;
+        convertInvoiceHref;
 
       nextActionLabel =
-        quoteInvoices.length > 0
-          ? "Create Another Invoice"
-          : "Create Invoice";
+        convertInvoiceLabel;
     } else if (
       !everyInvoicePaid
     ) {
@@ -766,12 +781,10 @@ export default async function JobPage({
                     </Link>
 
                     <Link
-                      href={createInvoiceHref}
+                      href={convertInvoiceHref}
                       className="rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
                     >
-                      {quoteInvoices.length > 0
-                        ? "Create Another Invoice"
-                        : "Create Invoice"}
+                      {convertInvoiceLabel}
                     </Link>
                   </>
                 )}
@@ -1059,14 +1072,11 @@ export default async function JobPage({
                   {!fullyInvoiced ? (
                     <Link
                       href={
-                        createInvoiceHref
+                        convertInvoiceHref
                       }
                       className="rounded-lg bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
                     >
-                      {quoteInvoices.length >
-                      0
-                        ? "Create Another Invoice"
-                        : "Create Invoice"}
+                      {convertInvoiceLabel}
                     </Link>
                   ) : (
                     <span className="rounded-lg bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-800">
@@ -1316,12 +1326,10 @@ export default async function JobPage({
                   </Link>
 
                   <Link
-                    href={createInvoiceHref}
+                    href={convertInvoiceHref}
                     className="rounded-lg bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
                   >
-                    {quoteInvoices.length > 0
-                      ? "Create Another Invoice"
-                      : "Create Invoice"}
+                    {convertInvoiceLabel}
                   </Link>
 
                   {latestQuote ? (
@@ -2151,6 +2159,12 @@ export default async function JobPage({
                   {acceptedQuote && (
                     <>
                       <Link
+                        href={`${createInvoiceHref}&portion=full`}
+                        className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                      >
+                        Convert to invoice
+                      </Link>
+                      <Link
                         href={`${createInvoiceHref}&portion=deposit`}
                         className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                       >
@@ -2164,12 +2178,14 @@ export default async function JobPage({
                       </Link>
                     </>
                   )}
-                  <Link
-                    href={createInvoiceHref}
-                    className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-                  >
-                    + Create Invoice
-                  </Link>
+                  {!acceptedQuote && (
+                    <Link
+                      href={createInvoiceHref}
+                      className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                    >
+                      + Create Invoice
+                    </Link>
+                  )}
                 </div>
               ) : undefined
             }

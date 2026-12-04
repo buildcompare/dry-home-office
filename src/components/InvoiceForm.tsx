@@ -30,6 +30,12 @@ type InvoiceFormProps = {
   defaultDescription?: string;
   maxAmount?: number;
   defaultItems?: InvoiceDefaultItem[];
+  defaultVatEnabled?: boolean;
+  defaultVatRate?: number;
+  itemsBanner?: {
+    title: string;
+    body: string;
+  } | null;
 };
 
 function money(
@@ -129,6 +135,9 @@ export default function InvoiceForm({
   defaultDescription = "",
   maxAmount,
   defaultItems = [],
+  defaultVatEnabled = false,
+  defaultVatRate = 20,
+  itemsBanner = null,
 }: InvoiceFormProps) {
   const preparedDefaults =
     defaultItems
@@ -208,7 +217,7 @@ export default function InvoiceForm({
     setVatEnabled,
   ] =
     useState(
-      false
+      defaultVatEnabled
     );
 
   const [
@@ -216,7 +225,7 @@ export default function InvoiceForm({
     setVatRate,
   ] =
     useState(
-      20
+      defaultVatRate
     );
 
   function updateLabourItem(
@@ -555,17 +564,18 @@ export default function InvoiceForm({
         </div>
       )}
 
-      {preparedDefaults.length >
-        1 && (
+      {(itemsBanner ||
+        preparedDefaults.length >
+          1) && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
           <p className="text-sm font-semibold text-amber-900">
-            Approved works have been added as invoice lines
+            {itemsBanner?.title ||
+              "Approved works have been added as invoice lines"}
           </p>
 
           <p className="mt-1 text-xs leading-5 text-amber-800">
-            The original quotation and any accepted variations have been
-            brought into the invoice below. You can change the amounts,
-            remove lines or invoice only part of the remaining balance.
+            {itemsBanner?.body ||
+              "The original quotation and any accepted variations have been brought into the invoice below. You can change the amounts, remove lines or invoice only part of the remaining balance."}
           </p>
         </div>
       )}
@@ -702,7 +712,6 @@ export default function InvoiceForm({
                     <input
                       spellCheck={false}
                       type="number"
-                      min="0"
                       step="0.01"
                       value={
                         item.unit_price
@@ -872,7 +881,6 @@ export default function InvoiceForm({
                     <input
                       spellCheck={false}
                       type="number"
-                      min="0"
                       step="0.01"
                       value={
                         item.unit_price
