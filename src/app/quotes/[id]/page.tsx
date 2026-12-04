@@ -547,15 +547,31 @@ export default async function QuotePage({
                   )}
 
                   {!fullyInvoiced ? (
-                    <Link
-                      href={`/invoices/new?quote=${quote.id}`}
-                      className="rounded-lg bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
-                    >
-                      {linkedInvoices.length >
-                      0
-                        ? "Create Another Invoice"
-                        : "Create Invoice"}
-                    </Link>
+                    <>
+                      <Link
+                        href={
+                          linkedInvoices.length >
+                          0
+                            ? `/invoices/new?quote=${quote.id}&portion=final`
+                            : `/invoices/new?quote=${quote.id}&portion=full`
+                        }
+                        className="rounded-lg bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
+                      >
+                        {linkedInvoices.length >
+                        0
+                          ? "Create Another Invoice"
+                          : "Convert to invoice"}
+                      </Link>
+                      {linkedInvoices.length ===
+                        0 && (
+                        <Link
+                          href={`/invoices/new?quote=${quote.id}&portion=deposit`}
+                          className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          25% deposit
+                        </Link>
+                      )}
+                    </>
                   ) : (
                     <span className="rounded-lg bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-800">
                       Fully Invoiced

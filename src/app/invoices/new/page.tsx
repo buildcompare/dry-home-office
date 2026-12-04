@@ -12,6 +12,13 @@ import {
   addInvoice,
 } from "../actions";
 
+import {
+  buildInvoiceItemsFromQuote,
+  invoiceTypeForQuoteConversion,
+  parseInvoicePortion,
+  resolveInvoicePortion,
+} from "@/lib/invoice-from-quote";
+
 type SearchParams =
   Promise<{
     contract?: string;
@@ -211,12 +218,10 @@ export default async function NewInvoicePage({
     params.job ??
     "";
 
-  const portion =
-    params.portion === "deposit"
-      ? "deposit"
-      : params.portion === "final"
-        ? "final"
-        : "";
+  const requestedPortion =
+    parseInvoicePortion(
+      params.portion
+    );
 
   const supabase =
     await createClient();
@@ -571,6 +576,16 @@ export default async function NewInvoicePage({
   let alreadyInvoiced =
     0;
 
+  let existingInvoiceRows: {
+    id?: string;
+    invoice_number?: string | null;
+    invoice_type?: string | null;
+    amount?: number | string | null;
+    subtotal?: number | string | null;
+    vat_amount?: number | string | null;
+    status?: string;
+  }[] = [];
+
   if (
     sourceQuoteId
   ) {
@@ -580,6 +595,9 @@ export default async function NewInvoicePage({
           "invoices"
         )
         .select(`
+          id,
+          invoice_number,
+          invoice_type,
           amount,
           subtotal,
           vat_amount,
@@ -622,12 +640,13 @@ export default async function NewInvoicePage({
       );
     }
 
+    existingInvoiceRows =
+      existingInvoices ??
+      [];
+
     alreadyInvoiced =
       money(
-        (
-          existingInvoices ??
-          []
-        ).reduce(
+        existingInvoiceRows.reduce(
           (
             sum,
             invoice
@@ -653,6 +672,9 @@ export default async function NewInvoicePage({
           "invoices"
         )
         .select(`
+          id,
+          invoice_number,
+          invoice_type,
           amount,
           subtotal,
           vat_amount,
@@ -675,12 +697,13 @@ export default async function NewInvoicePage({
       );
     }
 
+    existingInvoiceRows =
+      existingInvoices ??
+      [];
+
     alreadyInvoiced =
       money(
-        (
-          existingInvoices ??
-          []
-        ).reduce(
+        existingInvoiceRows.reduce(
           (
             sum,
             invoice
@@ -706,6 +729,9 @@ export default async function NewInvoicePage({
           "invoices"
         )
         .select(`
+          id,
+          invoice_number,
+          invoice_type,
           amount,
           subtotal,
           vat_amount,
@@ -728,12 +754,13 @@ export default async function NewInvoicePage({
       );
     }
 
+    existingInvoiceRows =
+      existingInvoices ??
+      [];
+
     alreadyInvoiced =
       money(
-        (
-          existingInvoices ??
-          []
-        ).reduce(
+        existingInvoiceRows.reduce(
           (
             sum,
             invoice
@@ -781,161 +808,112 @@ export default async function NewInvoicePage({
   /* =========================================================
      SUGGESTED INVOICE LINES
 
-     We use a simple accounting order:
-     original quote first, then accepted variations.
-
-     This only creates suggested editable invoice lines.
-     The authoritative limit remains Approved Job Value.
+     Converted quotes copy every quote line so the invoice
+     total matches the quote. Deposit invoices use the same
+     lines at 25%. A final invoice after a deposit also adds
+     a credit for the amount already invoiced. The
+     authoritative cap remains Approved Job Value.
      ========================================================= */
 
-  const defaultItems:
-    InvoiceDefaultItem[] =
-      [];
+  let quoteLines: {
+    description: string | null;
+    quantity: number | string | null;
+    unit: string | null;
+    unit_price: number | string | null;
+    item_type: string | null;
+    sort_order: number | null;
+  }[] = [];
 
   if (
     selectedQuote &&
     remainingBalance >
       0
   ) {
-    let valueAlreadyAllocated =
-      alreadyInvoiced;
+    const {
+      data: quoteItemRows,
+      error: quoteItemsError,
+    } = await supabase
+      .from("quote_items")
+      .select(
+        "description, quantity, unit, unit_price, item_type, sort_order"
+      )
+      .eq("quote_id", selectedQuote.id)
+      .order("sort_order", {
+        ascending: true,
+      });
 
-    const invoicedAgainstOriginal =
-      Math.min(
-        quoteTotal,
-        Math.max(
-          0,
-          valueAlreadyAllocated
-        )
+    if (quoteItemsError) {
+      throw new Error(
+        quoteItemsError.message
       );
+    }
 
-    const originalRemaining =
-      money(
-        Math.max(
-          0,
-          quoteTotal -
-            invoicedAgainstOriginal
-        )
-      );
+    quoteLines =
+      quoteItemRows ??
+      [];
+  }
 
-    valueAlreadyAllocated =
-      money(
-        Math.max(
-          0,
-          valueAlreadyAllocated -
-            invoicedAgainstOriginal
-        )
-      );
+  const portion = sourceQuoteId
+    ? resolveInvoicePortion(
+        requestedPortion,
+        alreadyInvoiced
+      )
+    : requestedPortion;
 
-    if (
-      originalRemaining >
+  const defaultItems: InvoiceDefaultItem[] =
+    selectedQuote &&
+    remainingBalance >
       0
-    ) {
-      const quoteReference =
-        selectedQuote.quote_number
-          ? ` ${selectedQuote.quote_number}`
-          : "";
+      ? buildInvoiceItemsFromQuote({
+          quoteLines,
+          quoteNumber:
+            selectedQuote.quote_number,
+          quoteTitle:
+            selectedQuote.title,
+          quoteTotal,
+          variations:
+            acceptedVariations,
+          previousInvoices:
+            existingInvoiceRows,
+          mode: portion || "full",
+        })
+      : [];
 
-      const quoteTitle =
-        selectedQuote.title
-          ? ` – ${selectedQuote.title}`
-          : "";
+  const defaultVatEnabled = Boolean(
+    selectedQuote?.vat_enabled
+  );
 
-      defaultItems.push({
-        description:
-          `Original quotation${quoteReference}${quoteTitle}`,
-        quantity:
-          1,
-        unit:
-          "item",
-        unit_price:
-          originalRemaining,
-        item_type:
-          "Labour",
-      });
-    }
+  const defaultVatRate =
+    Number(
+      selectedQuote?.vat_rate ??
+        20
+    ) || 20;
 
-    for (
-      const variation of
-      acceptedVariations
-    ) {
-      const variationValue =
-        money(
-          Number(
-            variation.amount ??
-              0
-          )
-        );
+  const itemsBanner =
+    selectedQuote &&
+    defaultItems.length >
+      0
+      ? portion === "deposit"
+        ? {
+            title:
+              "Deposit invoice from the quote",
+            body: "Every quote line has been added at 25%, with the same VAT setting as the quote. You can edit the lines before saving.",
+          }
+        : alreadyInvoiced >
+            0
+          ? {
+              title:
+                "Quote lines copied, less amounts already invoiced",
+              body: "Every line from the quote has been added below, plus a credit for each invoice already raised against this job. You can edit the lines before saving. The total should match the remaining approved balance.",
+            }
+          : {
+              title:
+                "Quote lines copied onto this invoice",
+              body: "Every line from the quote has been added below, including quantities, prices and the quote's VAT setting, so the total matches the quote. You can edit the lines before saving.",
+            }
+      : null;
 
-      const allocatedToVariation =
-        Math.min(
-          variationValue,
-          valueAlreadyAllocated
-        );
-
-      const variationRemaining =
-        money(
-          Math.max(
-            0,
-            variationValue -
-              allocatedToVariation
-          )
-        );
-
-      valueAlreadyAllocated =
-        money(
-          Math.max(
-            0,
-            valueAlreadyAllocated -
-              allocatedToVariation
-          )
-        );
-
-      if (
-        variationRemaining <=
-        0
-      ) {
-        continue;
-      }
-
-      const reference =
-        variation.variation_number ||
-        "Variation";
-
-      const title =
-        variation.title
-          ? ` – ${variation.title}`
-          : "";
-
-      defaultItems.push({
-        description:
-          `${reference}${title}`,
-        quantity:
-          1,
-        unit:
-          "item",
-        unit_price:
-          variationRemaining,
-        item_type:
-          "Labour",
-      });
-    }
-  }
-
-  if (portion === "deposit") {
-    for (const item of defaultItems) {
-      item.unit_price = money(Number(item.unit_price || 0) / 4);
-      item.description = `Deposit (25%) – ${item.description}`;
-    }
-  }
-
-  if (portion === "final") {
-    for (const item of defaultItems) {
-      item.description = `Final balance – ${item.description}`;
-    }
-  }
-
-  const portionTotal = money(
+    const portionTotal = money(
     defaultItems.reduce(
       (total, item) => total + Number(item.quantity || 1) * Number(item.unit_price || 0),
       0
@@ -961,7 +939,7 @@ export default async function NewInvoicePage({
           <p className="mt-1 text-sm text-slate-600">
             {sourceJobId && !sourceQuoteId && !selectedContractId
               ? "Create an invoice for this job. No quotation is needed — add the line items and VAT below. Payment is due on receipt unless you change the terms."
-              : "Create a deposit, interim or final invoice from the approved job value."}
+              : "Create a deposit, interim or final invoice from the approved job value. When this invoice is raised from a quote, every quote line is copied over so you can keep the same items."}
           </p>
         </div>
 
@@ -1390,13 +1368,17 @@ export default async function NewInvoicePage({
                   id="invoice_type"
                   name="invoice_type"
                   defaultValue={
-                    alreadyInvoiced >
-                    0
-                      ? "Interim"
-                      : sourceQuoteId ||
-                          selectedContractId
-                        ? "Deposit"
-                        : "Final"
+                    sourceQuoteId
+                      ? invoiceTypeForQuoteConversion(
+                          portion || "full",
+                          alreadyInvoiced
+                        )
+                      : alreadyInvoiced >
+                          0
+                        ? "Interim"
+                        : selectedContractId
+                          ? "Deposit"
+                          : "Final"
                   }
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
@@ -1517,6 +1499,15 @@ export default async function NewInvoicePage({
             }
             defaultItems={
               defaultItems
+            }
+            defaultVatEnabled={
+              defaultVatEnabled
+            }
+            defaultVatRate={
+              defaultVatRate
+            }
+            itemsBanner={
+              itemsBanner
             }
             maxAmount={
               hasSource &&
