@@ -8,6 +8,23 @@ const nextConfig: NextConfig = {
   // Mail libraries use Node sockets/streams; keep them out of the bundle.
   serverExternalPackages: ["imapflow", "mailparser", "nodemailer"],
 
+  /*
+   * The guarantee certificate PDF reads its Carlito fonts and logo from
+   * public/ at runtime. Include them in the serverless function bundle so
+   * they are present on Vercel (otherwise the PDF falls back to Helvetica
+   * and the shared logo).
+   */
+  outputFileTracingIncludes: {
+    "/guarantees/*/pdf": [
+      "./public/fonts/Carlito-*.ttf",
+      "./public/dryhome-guarantee-logo.png",
+    ],
+    "/guarantees/*/send": [
+      "./public/fonts/Carlito-*.ttf",
+      "./public/dryhome-guarantee-logo.png",
+    ],
+  },
+
   experimental: {
     serverActions: {
       // Email attachments (Vercel caps request bodies at about 4.5 MB).

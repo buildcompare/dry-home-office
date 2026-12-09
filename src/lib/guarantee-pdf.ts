@@ -1,8 +1,15 @@
+import path from "path";
+import { access, readFile } from "fs/promises";
 import React from "react";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { Font, renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 
 import GuaranteePdfDocument from "@/components/GuaranteePdfDocument";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
+import {
+  buildGuaranteeCertificate,
+  formatPropertyAddress,
+  type GuaranteeCertificate,
+} from "@/lib/guarantee-certificate";
 import { loadPdfLogoDataUri } from "@/lib/pdf-logo";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -22,6 +29,7 @@ type Address = {
 
 export type GuaranteePdfSource = {
   guarantee: {
+    id?: string;
     guarantee_number: string;
     title?: string | null;
     guarantee_type?: string | null;
@@ -32,6 +40,9 @@ export type GuaranteePdfSource = {
     terms?: string | null;
     exclusions?: string | null;
     customer_message?: string | null;
+    status?: string | null;
+    viewed_at?: string | null;
+    sent_at?: string | null;
   };
   client:
     | (Address & {
@@ -49,18 +60,30 @@ export type GuaranteePdfSource = {
     | (Address & {
         job_number?: string | null;
         title?: string | null;
+        completion_date?: string | null;
       })
     | null
     | undefined;
   contract:
     | {
         contract_number?: string | null;
+        quote_id?: string | null;
       }
     | null
     | undefined;
   invoice:
     | {
         invoice_number?: string | null;
+        quote_id?: string | null;
+        amount?: number | string | null;
+        amount_paid?: number | string | null;
+      }
+    | null
+    | undefined;
+  quote?:
+    | {
+        quote_number?: string | null;
+        quote_date?: string | null;
       }
     | null
     | undefined;
@@ -82,6 +105,8 @@ export const GUARANTEE_PDF_SELECT = `
   exclusions,
   customer_message,
   public_token,
+  viewed_at,
+  sent_at,
   clients (
     id,
     display_name,
@@ -100,6 +125,7 @@ export const GUARANTEE_PDF_SELECT = `
     id,
     job_number,
     title,
+    completion_date,
     address_line_1,
     address_line_2,
     town,
@@ -108,11 +134,15 @@ export const GUARANTEE_PDF_SELECT = `
   ),
   contracts (
     id,
-    contract_number
+    contract_number,
+    quote_id
   ),
   invoices (
     id,
-    invoice_number
+    invoice_number,
+    quote_id,
+    amount,
+    amount_paid
   )
 `;
 
@@ -128,16 +158,32 @@ function single<T>(value: T | T[] | null | undefined): T | null {
 
 /*
  * Loads everything the guarantee PDF needs (guarantee, client, job,
- * linked contract/invoice, client secondary email).
+ * linked contract/invoice, quote, client secondary email).
  */
 export async function loadGuaranteePdfSource(
   supabase: ServerSupabase,
   id: string
 ): Promise<GuaranteePdfSource | null> {
+  return loadGuaranteeSource(supabase, "id", id);
+}
+
+/* Same, looked up by the customer's secure link token. */
+export async function loadGuaranteePdfSourceByToken(
+  supabase: ServerSupabase,
+  token: string
+): Promise<GuaranteePdfSource | null> {
+  return loadGuaranteeSource(supabase, "public_token", token);
+}
+
+async function loadGuaranteeSource(
+  supabase: ServerSupabase,
+  column: "id" | "public_token",
+  value: string
+): Promise<GuaranteePdfSource | null> {
   const { data: guarantee, error } = await supabase
     .from("guarantees")
     .select(GUARANTEE_PDF_SELECT)
-    .eq("id", id)
+    .eq(column, value)
     .single();
 
   if (error || !guarantee) {
@@ -147,70 +193,173 @@ export async function loadGuaranteePdfSource(
   }
 
   const client = single(guarantee.clients);
+  const job = single(guarantee.jobs);
+  const contract = single(guarantee.contracts);
+  const invoice = single(guarantee.invoices);
 
-  const clientSecondaryEmail = await loadClientSecondaryEmail(
-    supabase,
-    client?.id ?? guarantee.client_id
-  );
+  const [clientSecondaryEmail, quote] = await Promise.all([
+    loadClientSecondaryEmail(supabase, client?.id ?? guarantee.client_id),
+    loadGuaranteeQuote(supabase, {
+      quoteId: invoice?.quote_id || contract?.quote_id || null,
+      jobId: job?.id ?? null,
+    }),
+  ]);
 
   return {
     guarantee,
     client,
     clientSecondaryEmail,
-    job: single(guarantee.jobs),
-    contract: single(guarantee.contracts),
-    invoice: single(guarantee.invoices),
+    job,
+    contract,
+    invoice,
+    quote,
   };
 }
 
-export async function renderGuaranteePdf({
+/*
+ * The quotation the works were done under: the one linked from the
+ * invoice or contract, else the job's latest accepted quote. Read only,
+ * and never fatal - the certificate just says "Not applicable".
+ */
+async function loadGuaranteeQuote(
+  supabase: ServerSupabase,
+  { quoteId, jobId }: { quoteId: string | null; jobId: string | null }
+) {
+  try {
+    let query = supabase.from("quotes").select("quote_number, quote_date");
+
+    if (quoteId) {
+      query = query.eq("id", quoteId);
+    } else if (jobId) {
+      query = query
+        .eq("job_id", jobId)
+        .eq("status", "Accepted")
+        .order("created_at", { ascending: false });
+    } else {
+      return null;
+    }
+
+    const { data, error } = await query.limit(1);
+
+    if (error) {
+      console.error("Unable to load the guarantee quotation:", error);
+
+      return null;
+    }
+
+    return data?.[0] ?? null;
+  } catch (error) {
+    console.error("Unable to load the guarantee quotation:", error);
+
+    return null;
+  }
+}
+
+/* The record turned into the printed certificate (PDF and on screen). */
+export function guaranteeCertificateFromSource({
   guarantee,
   client,
-  clientSecondaryEmail,
   job,
-  contract,
   invoice,
-}: GuaranteePdfSource): Promise<Buffer> {
-  const clientAddressLines = addressLines(client);
-  const jobAddressLines = addressLines(job);
-
+  quote,
+}: GuaranteePdfSource): GuaranteeCertificate {
   const durationYears = Number(guarantee.duration_years ?? 0);
 
-  const logoDataUri = await loadPdfLogoDataUri();
+  const invoiceAmount = Number(invoice?.amount ?? 0);
+  const invoicePaid = Number(invoice?.amount_paid ?? 0);
+
+  return buildGuaranteeCertificate({
+    guaranteeNumber: guarantee.guarantee_number,
+    guaranteeType: guarantee.guarantee_type,
+    title: guarantee.title,
+    issueDate: guarantee.issue_date,
+    expiryDate: guarantee.expiry_date,
+    durationYears:
+      Number.isFinite(durationYears) && durationYears > 0 ? durationYears : null,
+    coveredWorks: guarantee.covered_works,
+    terms: guarantee.terms,
+    exclusions: guarantee.exclusions,
+    customerMessage: guarantee.customer_message,
+    clientName: guaranteeClientName(client),
+    clientCompanyName: client?.company_name || null,
+    propertyAddress:
+      formatPropertyAddress(job) || formatPropertyAddress(client),
+    quoteNumber: quote?.quote_number || null,
+    quoteDate: quote?.quote_date || null,
+    jobNumber: job?.job_number || null,
+    jobTitle: job?.title || null,
+    completionDate: job?.completion_date || null,
+    paidInFull:
+      invoice && invoiceAmount > 0 ? invoicePaid + 0.005 >= invoiceAmount : null,
+  });
+}
+
+/* ---------- PDF fonts and logo ---------- */
+
+let certificateFont: Promise<string> | null = null;
+
+/*
+ * The certificate is set in Carlito (bundled in public/fonts, a metric
+ * match for Calibri). If the files cannot be read it falls back to the
+ * built-in Helvetica so the PDF still renders.
+ */
+function loadCertificateFont(): Promise<string> {
+  if (!certificateFont) {
+    certificateFont = (async () => {
+      try {
+        const dir = path.join(process.cwd(), "public", "fonts");
+        const regular = path.join(dir, "Carlito-Regular.ttf");
+        const bold = path.join(dir, "Carlito-Bold.ttf");
+
+        await Promise.all([access(regular), access(bold)]);
+
+        Font.register({
+          family: "Carlito",
+          fonts: [
+            { src: regular, fontWeight: 400 },
+            { src: bold, fontWeight: 700 },
+          ],
+        });
+
+        return "Carlito";
+      } catch (error) {
+        console.error("Unable to load the certificate font:", error);
+
+        return "Helvetica";
+      }
+    })();
+  }
+
+  return certificateFont;
+}
+
+async function loadCertificateLogoDataUri() {
+  try {
+    const logo = await readFile(
+      path.join(process.cwd(), "public", "dryhome-guarantee-logo.png")
+    );
+
+    return `data:image/png;base64,${logo.toString("base64")}`;
+  } catch (error) {
+    console.error("Unable to load the certificate logo:", error);
+
+    return loadPdfLogoDataUri();
+  }
+}
+
+export async function renderGuaranteePdf(
+  source: GuaranteePdfSource
+): Promise<Buffer> {
+  const [logoDataUri, fontFamily] = await Promise.all([
+    loadCertificateLogoDataUri(),
+    loadCertificateFont(),
+  ]);
 
   const document = React.createElement(GuaranteePdfDocument, {
     logoDataUri,
-
-    guaranteeNumber: guarantee.guarantee_number,
-    title: guarantee.title || "Works Guarantee",
-    guaranteeType: guarantee.guarantee_type || "Works Guarantee",
-    issueDate: guarantee.issue_date ?? null,
-    expiryDate: guarantee.expiry_date ?? null,
-    durationYears:
-      Number.isFinite(durationYears) && durationYears > 0
-        ? durationYears
-        : null,
-
-    clientName: guaranteeClientName(client),
-    clientCompanyName: client?.company_name || null,
-    clientEmail: client?.email || null,
-    clientSecondaryEmail: clientSecondaryEmail || null,
-    clientPhone: client?.phone || null,
-    clientAddressLines,
-
-    jobNumber: job?.job_number || null,
-    jobTitle: job?.title || null,
-    siteAddressLines:
-      jobAddressLines.length > 0 ? jobAddressLines : clientAddressLines,
-
-    contractNumber: contract?.contract_number || null,
-    invoiceNumber: invoice?.invoice_number || null,
-
-    coveredWorks: guarantee.covered_works?.trim() || null,
-    terms: guarantee.terms?.trim() || null,
-    exclusions: guarantee.exclusions?.trim() || null,
-    customerMessage: guarantee.customer_message?.trim() || null,
-  });
+    fontFamily,
+    certificate: guaranteeCertificateFromSource(source),
+  }) as unknown as React.ReactElement<DocumentProps>;
 
   return renderToBuffer(document);
 }
@@ -241,14 +390,4 @@ export function guaranteeClientName(
     [client?.first_name, client?.last_name].filter(Boolean).join(" ") ||
     "Customer"
   );
-}
-
-function addressLines(record: Address | null | undefined) {
-  return [
-    record?.address_line_1,
-    record?.address_line_2,
-    record?.town,
-    record?.county,
-    record?.postcode,
-  ].filter((value): value is string => Boolean(value?.trim()));
 }

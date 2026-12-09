@@ -3,8 +3,13 @@ import DangerZone from "@/components/DangerZone";
 import { notFound } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import EmailGuaranteeButton from "@/components/EmailGuaranteeButton";
+import GuaranteeCertificate from "@/components/GuaranteeCertificate";
 import { createClient } from "@/lib/supabase/server";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
+import {
+  guaranteeCertificateFromSource,
+  loadGuaranteePdfSource,
+} from "@/lib/guarantee-pdf";
 
 type GuaranteePageProps = {
   params: Promise<{
@@ -106,6 +111,20 @@ export default async function GuaranteePage({
       supabase,
       guarantee.client_id
     );
+
+  /* The certificate exactly as the customer sees it (and as the PDF). */
+  const certificateSource =
+    await loadGuaranteePdfSource(
+      supabase,
+      id
+    );
+
+  const certificate =
+    certificateSource
+      ? guaranteeCertificateFromSource(
+          certificateSource
+        )
+      : null;
 
   const job =
     Array.isArray(
@@ -220,44 +239,6 @@ export default async function GuaranteePage({
             </div>
           )}
 
-          <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-            <SummaryCard
-              title="Guarantee Type"
-              value={
-                guarantee.guarantee_type ||
-                "Not specified"
-              }
-            />
-
-            <SummaryCard
-              title="Issue Date"
-              value={formatDate(
-                guarantee.issue_date
-              )}
-            />
-
-            <SummaryCard
-              title="Guarantee Period"
-              value={
-                guarantee.duration_years
-                  ? `${guarantee.duration_years} ${
-                      guarantee.duration_years ===
-                      1
-                        ? "year"
-                        : "years"
-                    }`
-                  : "Not specified"
-              }
-            />
-
-            <SummaryCard
-              title="Expiry Date"
-              value={formatDate(
-                guarantee.expiry_date
-              )}
-            />
-          </div>
-
           <div className="mt-8 grid gap-6 lg:grid-cols-4">
             <InfoCard
               title="Client"
@@ -311,40 +292,77 @@ export default async function GuaranteePage({
             />
           </div>
 
-          <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-semibold text-slate-900">
-              Covered Works
-            </h2>
+          {certificate && (
+            <section className="mt-8">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900">
+                    Certificate of Guarantee
+                  </h2>
 
-            <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-slate-700">
-              {guarantee.covered_works ||
-                "No covered works have been recorded."}
+                  <p className="text-sm text-slate-500">
+                    This is the certificate the customer receives, on screen and as the PDF.
+                  </p>
+                </div>
+
+                <a
+                  href={`/guarantees/${guarantee.id}/pdf`}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Download PDF
+                </a>
+              </div>
+
+              <GuaranteeCertificate
+                certificate={certificate}
+              />
+            </section>
+          )}
+
+          <details className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+            <summary className="cursor-pointer text-lg font-semibold text-slate-900">
+              Recorded covered works, terms and exclusions
+            </summary>
+
+            <div className="mt-5 grid gap-6 lg:grid-cols-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Covered Works
+                </h3>
+
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-700">
+                  {guarantee.covered_works ||
+                    "No covered works have been recorded."}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Guarantee Terms
+                </h3>
+
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-700">
+                  {guarantee.terms ||
+                    "No guarantee terms have been recorded."}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Exclusions
+                </h3>
+
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-700">
+                  {guarantee.exclusions ||
+                    "No exclusions have been recorded."}
+                </p>
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs text-slate-500">
+              The certificate uses the approved standard wording. Covered works come from this record; terms or exclusions only appear on it as extra points if they differ from the standard default text.
             </p>
-          </section>
-
-          <div className="mt-8 grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl bg-white p-6 shadow-sm">
-              <h2 className="text-xl font-semibold text-slate-900">
-                Guarantee Terms
-              </h2>
-
-              <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-slate-700">
-                {guarantee.terms ||
-                  "No guarantee terms have been recorded."}
-              </p>
-            </section>
-
-            <section className="rounded-2xl bg-white p-6 shadow-sm">
-              <h2 className="text-xl font-semibold text-slate-900">
-                Exclusions
-              </h2>
-
-              <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-slate-700">
-                {guarantee.exclusions ||
-                  "No exclusions have been recorded."}
-              </p>
-            </section>
-          </div>
+          </details>
 
           <div className="mt-8 grid gap-6 lg:grid-cols-2">
             <section className="rounded-2xl bg-white p-6 shadow-sm">
@@ -501,26 +519,6 @@ export default async function GuaranteePage({
           />
         </div>
       </main>
-    </div>
-  );
-}
-
-function SummaryCard({
-  title,
-  value,
-}: {
-  title: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-2xl bg-white p-6 shadow-sm">
-      <p className="text-sm font-medium text-slate-500">
-        {title}
-      </p>
-
-      <p className="mt-2 text-xl font-bold text-slate-900">
-        {value}
-      </p>
     </div>
   );
 }
