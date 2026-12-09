@@ -79,8 +79,22 @@ export type GuaranteeCertificate = {
 
 /* ---------- small helpers ---------- */
 
+/*
+ * Non-breaking spaces (U+00A0) crash react-pdf's font engine (fontkit) when
+ * the text is set in the bundled Carlito font ("Offset is outside the bounds
+ * of the DataView"). Text pasted from Word or a web page often contains
+ * them, so they are turned into ordinary spaces here. The on-screen
+ * certificate uses the same text, so both stay identical.
+ */
+export function normalizePdfText(value: string) {
+  return value
+    .replace(/\u00a0/g, " ")
+    .replace(/[\u200b\u2060\ufeff]/g, "")
+    .replace(/\r\n?/g, "\n");
+}
+
 function clean(value: string | null | undefined) {
-  return String(value ?? "").trim();
+  return normalizePdfText(String(value ?? "")).trim();
 }
 
 function parseDate(value: string | null | undefined) {
