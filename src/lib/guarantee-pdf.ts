@@ -1,5 +1,6 @@
 import path from "path";
-import { access, readFile } from "fs/promises";
+import { readFile } from "fs/promises";
+import { fileURLToPath } from "url";
 import React from "react";
 import { Font, renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 
@@ -146,6 +147,48 @@ export const GUARANTEE_PDF_SELECT = `
   )
 `;
 
+/* The columns used before the certificate redesign (fallback). */
+export const GUARANTEE_PDF_SELECT_BASIC = `
+  id,
+  guarantee_number,
+  client_id,
+  guarantee_type,
+  title,
+  status,
+  issue_date,
+  duration_years,
+  expiry_date,
+  covered_works,
+  terms,
+  exclusions,
+  customer_message,
+  public_token,
+  clients (
+    id,
+    display_name,
+    first_name,
+    last_name,
+    email,
+    phone,
+    company_name,
+    address_line_1,
+    address_line_2,
+    town,
+    county,
+    postcode
+  ),
+  jobs (
+    id,
+    job_number,
+    title,
+    address_line_1,
+    address_line_2,
+    town,
+    county,
+    postcode
+  )
+`;
+
 type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 
 function single<T>(value: T | T[] | null | undefined): T | null {
@@ -180,11 +223,29 @@ async function loadGuaranteeSource(
   column: "id" | "public_token",
   value: string
 ): Promise<GuaranteePdfSource | null> {
-  const { data: guarantee, error } = await supabase
+  let { data: guarantee, error } = await supabase
     .from("guarantees")
     .select(GUARANTEE_PDF_SELECT)
     .eq(column, value)
     .single();
+
+  if (error) {
+    /*
+     * Optional certificate details (quotation, completion date, payment)
+     * come from newer columns. If the database rejects them, load the
+     * basic record instead so the certificate can still be produced.
+     */
+    console.error(
+      "Unable to load full guarantee for PDF, retrying with basic columns:",
+      error
+    );
+
+    ({ data: guarantee, error } = await supabase
+      .from("guarantees")
+      .select(GUARANTEE_PDF_SELECT_BASIC)
+      .eq(column, value)
+      .single());
+  }
 
   if (error || !guarantee) {
     console.error("Unable to load guarantee for PDF:", error);
@@ -299,25 +360,88 @@ export function guaranteeCertificateFromSource({
 let certificateFont: Promise<string> | null = null;
 
 /*
+ * Candidate folders for bundled public/ files. On Vercel the function's
+ * working directory is the project root, but fall back to the folder of
+ * this module and its parents in case that ever differs.
+ */
+function publicAssetCandidates(...segments: string[]) {
+  const roots: string[] = [];
+
+  const addWithParents = (start: string) => {
+    let dir = start;
+
+    for (let i = 0; i < 5; i += 1) {
+      roots.push(dir);
+      const parent = path.dirname(dir);
+
+      if (parent === dir) {
+        break;
+      }
+
+      dir = parent;
+    }
+  };
+
+  if (process.cwd()) {
+    addWithParents(process.cwd());
+  }
+
+  try {
+    const moduleUrl = import.meta.url;
+
+    if (moduleUrl && moduleUrl.startsWith("file:")) {
+      addWithParents(path.dirname(fileURLToPath(moduleUrl)));
+    }
+  } catch {
+    // Bundled without import.meta.url: use the working directory only.
+  }
+
+  return [...new Set(roots)]
+    .filter((root) => root && root !== path.sep)
+    .map((root) => path.join(/* turbopackIgnore: true */ root, "public", ...segments));
+}
+
+async function readPublicAsset(...segments: string[]) {
+  let lastError: unknown = null;
+
+  for (const candidate of publicAssetCandidates(...segments)) {
+    try {
+      return await readFile(candidate);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError ?? new Error(`Missing public/${segments.join("/")}`);
+}
+
+/*
  * The certificate is set in Carlito (bundled in public/fonts, a metric
- * match for Calibri). If the files cannot be read it falls back to the
+ * match for Calibri). The font files are read into memory and registered
+ * as data URIs, so rendering does not depend on the file still being
+ * readable by path later. If the files cannot be read it falls back to the
  * built-in Helvetica so the PDF still renders.
  */
 function loadCertificateFont(): Promise<string> {
   if (!certificateFont) {
     certificateFont = (async () => {
       try {
-        const dir = path.join(process.cwd(), "public", "fonts");
-        const regular = path.join(dir, "Carlito-Regular.ttf");
-        const bold = path.join(dir, "Carlito-Bold.ttf");
-
-        await Promise.all([access(regular), access(bold)]);
+        const [regular, bold] = await Promise.all([
+          readPublicAsset("fonts", "Carlito-Regular.ttf"),
+          readPublicAsset("fonts", "Carlito-Bold.ttf"),
+        ]);
 
         Font.register({
           family: "Carlito",
           fonts: [
-            { src: regular, fontWeight: 400 },
-            { src: bold, fontWeight: 700 },
+            {
+              src: `data:font/ttf;base64,${regular.toString("base64")}`,
+              fontWeight: 400,
+            },
+            {
+              src: `data:font/ttf;base64,${bold.toString("base64")}`,
+              fontWeight: 700,
+            },
           ],
         });
 
@@ -335,9 +459,7 @@ function loadCertificateFont(): Promise<string> {
 
 async function loadCertificateLogoDataUri() {
   try {
-    const logo = await readFile(
-      path.join(process.cwd(), "public", "dryhome-guarantee-logo.png")
-    );
+    const logo = await readPublicAsset("dryhome-guarantee-logo.png");
 
     return `data:image/png;base64,${logo.toString("base64")}`;
   } catch (error) {
@@ -349,9 +471,7 @@ async function loadCertificateLogoDataUri() {
 
 async function loadCertificateSignatureDataUri() {
   try {
-    const signature = await readFile(
-      path.join(process.cwd(), "public", "signature-james-telford.png")
-    );
+    const signature = await readPublicAsset("signature-james-telford.png");
 
     return `data:image/png;base64,${signature.toString("base64")}`;
   } catch (error) {
@@ -362,6 +482,28 @@ async function loadCertificateSignatureDataUri() {
   }
 }
 
+async function renderCertificateWithFont(
+  source: GuaranteePdfSource,
+  logoDataUri: string | null,
+  signatureDataUri: string | null,
+  fontFamily: string
+) {
+  const document = React.createElement(GuaranteePdfDocument, {
+    logoDataUri,
+    signatureDataUri,
+    fontFamily,
+    certificate: guaranteeCertificateFromSource(source),
+  }) as unknown as React.ReactElement<DocumentProps>;
+
+  return renderToBuffer(document);
+}
+
+/*
+ * Renders the certificate. If anything optional fails (font, logo,
+ * signature) or Carlito cannot render some text, the PDF is retried with
+ * the built-in Helvetica and without images, so sending the guarantee is
+ * not blocked by an asset problem.
+ */
 export async function renderGuaranteePdf(
   source: GuaranteePdfSource
 ): Promise<Buffer> {
@@ -371,14 +513,21 @@ export async function renderGuaranteePdf(
     loadCertificateSignatureDataUri(),
   ]);
 
-  const document = React.createElement(GuaranteePdfDocument, {
-    logoDataUri,
-    signatureDataUri,
-    fontFamily,
-    certificate: guaranteeCertificateFromSource(source),
-  }) as unknown as React.ReactElement<DocumentProps>;
+  try {
+    return await renderCertificateWithFont(
+      source,
+      logoDataUri,
+      signatureDataUri,
+      fontFamily
+    );
+  } catch (error) {
+    console.error(
+      "Guarantee PDF render failed, retrying with Helvetica:",
+      error
+    );
 
-  return renderToBuffer(document);
+    return renderCertificateWithFont(source, null, null, "Helvetica");
+  }
 }
 
 export function guaranteePdfFilename(

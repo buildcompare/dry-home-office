@@ -151,9 +151,10 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
 
+  /* No italic: only Carlito Regular and Bold are bundled, and asking for
+     Carlito italic makes react-pdf throw "Could not resolve font". */
   customerMessage: {
     marginTop: 4,
-    fontStyle: "italic",
   },
 
   heading: {
