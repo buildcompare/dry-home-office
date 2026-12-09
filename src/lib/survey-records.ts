@@ -3,6 +3,7 @@
  * client, Survey schedule appointment and survey invoice (with items).
  */
 
+import { clientGreetingName } from "@/lib/client-greeting";
 import type { createClient } from "@/lib/supabase/server";
 import { isMissingSecondaryEmailColumn } from "@/lib/client-secondary-email";
 import {
@@ -69,6 +70,8 @@ export type SurveyRecord = {
   client: {
     id: string;
     name: string;
+    /* Friendly name when set, else `name`. Used for the report email greeting. */
+    greetingName: string;
     email: string | null;
     secondaryEmail: string | null;
   } | null;
@@ -104,6 +107,7 @@ const JOB_COLUMNS = `
   clients (
     id,
     display_name,
+    friendly_name,
     first_name,
     last_name,
     company_name,
@@ -132,6 +136,7 @@ type JobRow = {
 type ClientRow = {
   id: string;
   display_name: string | null;
+  friendly_name?: string | null;
   first_name: string | null;
   last_name: string | null;
   company_name: string | null;
@@ -416,6 +421,14 @@ export async function loadSurveyRecords(
               [client.first_name, client.last_name].filter(Boolean).join(" ") ||
               client.company_name ||
               "Unnamed client",
+            /* For the report email greeting only ("Hi …,"). */
+            greetingName: clientGreetingName(
+              client,
+              client.display_name ||
+                [client.first_name, client.last_name].filter(Boolean).join(" ") ||
+                client.company_name ||
+                "Unnamed client"
+            ),
             email: client.email?.trim() || null,
             secondaryEmail: secondaryEmails.get(client.id) ?? null,
           }

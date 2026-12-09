@@ -36,6 +36,7 @@ const placeholderMap: Record<
 > = {
   quote: [
     "{{client_name}}",
+    "{{greeting_name}}",
     "{{quote_number}}",
     "{{job_title}}",
     "{{quote_total}}",
@@ -44,6 +45,7 @@ const placeholderMap: Record<
 
   contract: [
     "{{client_name}}",
+    "{{greeting_name}}",
     "{{contract_number}}",
     "{{job_title}}",
     "{{view_link}}",
@@ -51,6 +53,7 @@ const placeholderMap: Record<
 
   invoice: [
     "{{client_name}}",
+    "{{greeting_name}}",
     "{{invoice_number}}",
     "{{job_title}}",
     "{{invoice_total}}",
@@ -60,6 +63,7 @@ const placeholderMap: Record<
 
   variation: [
     "{{client_name}}",
+    "{{greeting_name}}",
     "{{variation_number}}",
     "{{job_title}}",
     "{{variation_total}}",
@@ -68,6 +72,7 @@ const placeholderMap: Record<
 
   guarantee: [
     "{{client_name}}",
+    "{{greeting_name}}",
     "{{guarantee_number}}",
     "{{job_title}}",
     "{{view_link}}",

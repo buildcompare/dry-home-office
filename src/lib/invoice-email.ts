@@ -18,6 +18,10 @@ import {
 } from "@/lib/email-recipients";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
 import {
+  clientGreetingName,
+  applyGreetingNameToFirstLine,
+} from "@/lib/client-greeting";
+import {
   invoicePdfFilename,
   loadInvoicePdfSource,
   renderInvoicePdf,
@@ -36,6 +40,7 @@ type SupabaseServerClient = Awaited<
 
 export type TemplateValues = {
   client_name: string;
+  greeting_name: string;
   job_title: string;
   invoice_number: string;
   invoice_total: string;
@@ -47,7 +52,7 @@ const fallbackInvoiceTemplate = {
   subject:
     "Invoice {{invoice_number}} from Dry Home Damp Proofing Solutions",
 
-  body: `Hi {{client_name}},
+  body: `Hi {{greeting_name}},
 
 Please find invoice {{invoice_number}} for {{job_title}}.
 
@@ -97,6 +102,7 @@ export async function loadInvoiceContext(
         clients (
           id,
           display_name,
+          friendly_name,
           first_name,
           last_name,
           email
@@ -793,6 +799,10 @@ export function buildInvoiceEmailDefaults(
   const values: TemplateValues = {
     client_name:
       clientName,
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     job_title:
       jobTitle,
@@ -823,7 +833,9 @@ export function buildInvoiceEmailDefaults(
   const body =
     cleanComposerBody(
       replaceTemplatePlaceholders(
-        template.body,
+        applyGreetingNameToFirstLine(
+          template.body
+        ),
         {
           ...values,
           view_link: "",

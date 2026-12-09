@@ -188,6 +188,7 @@ export default async function SurveyPage({ params, searchParams }: SurveyPagePro
                   mode="manage"
                   customer={{
                     clientName: record.client?.name ?? null,
+                    greetingName: record.client?.greetingName ?? null,
                     primaryEmail: record.client?.email ?? null,
                     secondaryEmail: record.client?.secondaryEmail ?? null,
                     siteText: record.siteText || null,

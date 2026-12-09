@@ -12,6 +12,10 @@ import {
 } from "@/lib/email-recipients";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
 import {
+  clientGreetingName,
+  applyGreetingNameToFirstLine,
+} from "@/lib/client-greeting";
+import {
   guaranteePdfFilename,
   loadGuaranteePdfSource,
   renderGuaranteePdf,
@@ -28,6 +32,7 @@ type RouteProps = {
 
 type TemplateValues = {
   client_name: string;
+  greeting_name: string;
   job_title: string;
   guarantee_number: string;
   view_link: string;
@@ -37,7 +42,7 @@ const fallbackGuaranteeTemplate = {
   subject:
     "Guarantee {{guarantee_number}} from Dry Home Damp Proofing Solutions",
 
-  body: `Hi {{client_name}},
+  body: `Hi {{greeting_name}},
 
 Please find your guarantee {{guarantee_number}} for {{job_title}}.
 
@@ -191,6 +196,10 @@ export async function GET(
   const values: TemplateValues = {
     client_name:
       clientName,
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     job_title:
       jobTitle,
@@ -211,7 +220,9 @@ export async function GET(
   const body =
     cleanComposerBody(
       replaceTemplatePlaceholders(
-        template.body,
+        applyGreetingNameToFirstLine(
+          template.body
+        ),
         {
           ...values,
           view_link: "",
@@ -420,6 +431,10 @@ export async function POST(
   const values: TemplateValues = {
     client_name:
       clientName,
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     job_title:
       jobTitle,
@@ -440,7 +455,9 @@ export async function POST(
   const defaultBody =
     cleanComposerBody(
       replaceTemplatePlaceholders(
-        template.body,
+        applyGreetingNameToFirstLine(
+          template.body
+        ),
         {
           ...values,
           view_link: "",
@@ -808,6 +825,7 @@ async function loadGuaranteeContext(
 
         clients (
           display_name,
+          friendly_name,
           email
         )
       `)

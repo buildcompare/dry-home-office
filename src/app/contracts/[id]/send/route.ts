@@ -12,6 +12,10 @@ import {
 } from "@/lib/email-recipients";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
 import {
+  clientGreetingName,
+  applyGreetingNameToFirstLine,
+} from "@/lib/client-greeting";
+import {
   contractClientName,
   contractPdfFilename,
   renderContractPdf,
@@ -27,6 +31,7 @@ type RouteProps = {
 
 type TemplateValues = {
   client_name: string;
+  greeting_name: string;
   job_title: string;
   contract_number: string;
   view_link: string;
@@ -36,7 +41,7 @@ const fallbackContractTemplate = {
   subject:
     "Contract {{contract_number}} from Dry Home Damp Proofing Solutions",
 
-  body: `Hi {{client_name}},
+  body: `Hi {{greeting_name}},
 
 Please find your contract {{contract_number}} for {{job_title}}.
 
@@ -167,6 +172,10 @@ export async function GET(
   const values: TemplateValues = {
     client_name:
       clientName,
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     job_title:
       jobTitle,
@@ -187,7 +196,9 @@ export async function GET(
   const body =
     cleanComposerBody(
       replaceTemplatePlaceholders(
-        template.body,
+        applyGreetingNameToFirstLine(
+          template.body
+        ),
         {
           ...values,
           view_link: "",
@@ -377,6 +388,10 @@ export async function POST(
   const values: TemplateValues = {
     client_name:
       clientName,
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     job_title:
       jobTitle,
@@ -397,7 +412,9 @@ export async function POST(
   const defaultBody =
     cleanComposerBody(
       replaceTemplatePlaceholders(
-        template.body,
+        applyGreetingNameToFirstLine(
+          template.body
+        ),
         {
           ...values,
           view_link: "",
@@ -767,6 +784,7 @@ async function loadContractContext(
         clients (
           id,
           display_name,
+          friendly_name,
           first_name,
           last_name,
           email,
