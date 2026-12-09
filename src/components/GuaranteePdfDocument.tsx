@@ -1,3 +1,4 @@
+import type { ComponentProps, ReactNode } from "react";
 import {
   Document,
   Image,
@@ -7,499 +8,440 @@ import {
   View,
 } from "@react-pdf/renderer";
 
-import { PDF_LOGO_STYLE } from "@/lib/pdf-logo-style";
+import {
+  CERTIFICATE_SECTION_TITLES,
+  type GuaranteeCertificate,
+} from "@/lib/guarantee-certificate";
 
 /*
- * Guarantee certificate PDF. Laid out to match the quote, contract
- * and invoice PDFs. Built by src/lib/guarantee-pdf.ts for both the
- * download route and the email attachment. The long standard quote
- * terms are deliberately not appended.
+ * Customer guarantee certificate PDF: one A4 page, thin red border,
+ * logo and company line, red title band, orange details table and the
+ * standard sections. Built by src/lib/guarantee-pdf.ts for both the
+ * download route and the email attachment. The company street address
+ * and incorporation date are deliberately not shown.
  */
 
 export type GuaranteePdfDocumentProps = {
   logoDataUri?: string | null;
-
-  guaranteeNumber: string;
-  title: string;
-  guaranteeType: string;
-  issueDate: string | null;
-  expiryDate: string | null;
-  durationYears: number | null;
-
-  clientName: string;
-  clientCompanyName: string | null;
-  clientEmail: string | null;
-  clientSecondaryEmail: string | null;
-  clientPhone: string | null;
-  clientAddressLines: string[];
-
-  jobNumber: string | null;
-  jobTitle: string | null;
-  siteAddressLines: string[];
-
-  contractNumber: string | null;
-  invoiceNumber: string | null;
-
-  coveredWorks: string | null;
-  terms: string | null;
-  exclusions: string | null;
-  customerMessage: string | null;
+  /* James Telford's signature, drawn on the company signature line. */
+  signatureDataUri?: string | null;
+  certificate: GuaranteeCertificate;
+  /* "Carlito" when the bundled font loaded, otherwise "Helvetica". */
+  fontFamily?: string;
 };
 
-const LOGO_RED = "#be1e2d";
-
-const COMPANY_LINES = [
-  "Fullbrook Avenue",
-  "Spencers Wood",
-  "Reading",
-  "Berkshire",
-  "RG7 1FE",
-  "0118 9740 020",
-  "Contact@dryhomedampproofing.co.uk",
-  "Company number 16804053",
-];
+const ORANGE = "#F29E23";
+const RED = "#BE1E2D";
+const GREY = "#333333";
+const LABEL_FILL = "#FDF1DE";
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 28,
-    paddingBottom: 42,
-    paddingHorizontal: 40,
-    fontFamily: "Helvetica",
-    fontSize: 9.5,
-    color: "#334155",
+    paddingTop: 37,
+    paddingBottom: 56,
+    paddingHorizontal: 57,
+    fontSize: 9,
+    color: GREY,
     backgroundColor: "#ffffff",
+  },
+
+  border: {
+    position: "absolute",
+    top: 24,
+    left: 24,
+    right: 24,
+    bottom: 24,
+    borderWidth: 1.5,
+    borderColor: RED,
   },
 
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: LOGO_RED,
-  },
-
-  brandRow: {
-    flexDirection: "row",
     alignItems: "center",
-    gap: 12,
   },
 
-  logo: PDF_LOGO_STYLE,
+  headerLogoCell: {
+    width: 119,
+  },
+
+  logo: {
+    width: 94,
+    height: 60,
+    objectFit: "contain",
+  },
+
+  headerText: {
+    flex: 1,
+    alignItems: "flex-end",
+    paddingRight: 5.4,
+  },
 
   companyName: {
-    fontSize: 10,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-  },
-
-  companyDetail: {
-    fontSize: 8,
-    lineHeight: 1.35,
-    color: "#475569",
-  },
-
-  docHeader: {
-    width: 150,
-    alignItems: "flex-end",
-  },
-
-  docLabel: {
-    fontSize: 8,
-    color: "#64748b",
-    textTransform: "uppercase",
-  },
-
-  docNumber: {
-    marginTop: 2,
-    fontSize: 13,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-  },
-
-  dateText: {
-    marginTop: 2,
-    fontSize: 8.5,
-    color: "#64748b",
-  },
-
-  section: {
-    marginTop: 14,
-  },
-
-  twoColumn: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 20,
-  },
-
-  column: {
-    width: "48%",
-  },
-
-  smallLabel: {
-    fontSize: 8,
-    color: "#94a3b8",
-    textTransform: "uppercase",
-    marginBottom: 3,
-  },
-
-  normalText: {
-    fontSize: 9.5,
-    lineHeight: 1.25,
-  },
-
-  addressText: {
-    fontSize: 9.5,
-    lineHeight: 1.2,
-    color: "#334155",
-  },
-
-  siteLabel: {
-    marginTop: 8,
-    fontSize: 8,
-    color: "#94a3b8",
-    textTransform: "uppercase",
+    fontSize: 17,
+    fontWeight: "bold",
+    color: RED,
     marginBottom: 2,
   },
 
-  referenceText: {
-    marginTop: 6,
-    fontSize: 9.5,
-    lineHeight: 1.25,
+  contactLine: {
+    fontSize: 8.5,
+    color: GREY,
   },
 
-  boldText: {
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
+  orangeRule: {
+    marginTop: 4,
+    borderBottomWidth: 3,
+    borderBottomColor: ORANGE,
+    marginBottom: 5,
   },
 
-  titleSection: {
-    marginTop: 14,
+  titleBand: {
+    backgroundColor: RED,
+    borderBottomWidth: 3,
+    borderBottomColor: ORANGE,
+    paddingTop: 2,
+    paddingBottom: 4,
+    alignItems: "center",
   },
 
-  docTitle: {
-    fontSize: 14,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
+  titleText: {
+    fontSize: 19,
+    fontWeight: "bold",
+    color: "#ffffff",
   },
 
-  messageText: {
-    marginTop: 8,
-    fontSize: 9.5,
-    lineHeight: 1.45,
-    color: "#334155",
-  },
-
-  sectionTitle: {
-    fontSize: 11,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-    marginBottom: 6,
+  subtitle: {
+    marginTop: 0.4,
+    marginBottom: 2.4,
+    textAlign: "center",
+    fontSize: 12,
+    fontWeight: "bold",
+    color: ORANGE,
   },
 
   table: {
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-
-  tableHeader: {
-    flexDirection: "row",
-    backgroundColor: LOGO_RED,
+    borderTopWidth: 0.5,
+    borderLeftWidth: 0.5,
+    borderColor: ORANGE,
   },
 
   tableRow: {
     flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
   },
 
-  tableHeadingText: {
-    fontSize: 8,
-    fontFamily: "Helvetica-Bold",
-    color: "#ffffff",
+  cell: {
+    paddingHorizontal: 5.4,
+    paddingVertical: 1.25,
+    borderRightWidth: 0.5,
+    borderBottomWidth: 0.5,
+    borderColor: ORANGE,
+    justifyContent: "center",
   },
 
-  /* fontSize set explicitly so lineHeight is relative to 9.5pt. */
-  itemText: {
-    fontSize: 9.5,
-    lineHeight: 1.35,
+  labelCell: {
+    backgroundColor: LABEL_FILL,
   },
 
-  textSection: {
-    marginTop: 16,
+  labelText: {
+    fontWeight: "bold",
+    color: RED,
   },
 
-  bodyText: {
-    fontSize: 9.5,
-    lineHeight: 1.45,
-    color: "#334155",
+  intro: {
+    marginTop: 6,
   },
 
-  typeColumn: {
-    width: "34%",
-    padding: 6,
+  customerMessage: {
+    marginTop: 4,
+    fontStyle: "italic",
   },
 
-  periodColumn: {
-    width: "18%",
-    padding: 6,
+  heading: {
+    marginTop: 5,
+    marginBottom: 2,
+    paddingBottom: 1,
+    fontSize: 10,
+    fontWeight: "bold",
+    color: RED,
+    textTransform: "uppercase",
+    borderBottomWidth: 0.75,
+    borderBottomColor: ORANGE,
   },
 
-  dateColumn: {
-    width: "24%",
-    padding: 6,
+  listRow: {
+    flexDirection: "row",
+  },
+
+  listMarker: {
+    width: 18,
+  },
+
+  listBody: {
+    flex: 1,
+  },
+
+  signatures: {
+    flexDirection: "row",
+    marginTop: 8,
+  },
+
+  signatureColumn: {
+    width: "50%",
+    paddingRight: 12,
+    paddingLeft: 5.4,
+  },
+
+  signatureLine: {
+    marginBottom: 2,
+  },
+
+  /*
+   * James Telford's signature on the company signature line, about 47 mm
+   * wide (as in the reference certificate). The image is placed so the
+   * baseline of the script sits on the underscore line.
+   */
+  signatureImage: {
+    position: "absolute",
+    left: 40,
+    top: -5,
+    width: 133.2,
+    height: 18.7,
+  },
+
+  signatureHeading: {
+    fontWeight: "bold",
+    color: RED,
+    marginBottom: 2,
   },
 
   footer: {
     position: "absolute",
-    left: 40,
-    right: 40,
-    bottom: 16,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    borderTopWidth: 1,
-    borderTopColor: "#e2e8f0",
-    paddingTop: 6,
-    fontSize: 7.5,
-    color: "#94a3b8",
+    bottom: 34,
+    left: 57,
+    right: 57,
+    textAlign: "center",
+    fontSize: 8,
+    color: GREY,
   },
 });
 
-function filledLines(
-  values: Array<string | null | undefined>
-) {
-  return values
-    .map((value) => value?.trim() ?? "")
-    .filter((value) => value.length > 0);
+const COLUMN_WIDTHS = [85, 204, 85, 108];
+
+/* Never hyphenate: email addresses and the like must wrap whole. */
+const noHyphenation = (word: string) => [word];
+
+/*
+ * Every piece of text sets its own font size and line height. react-pdf
+ * works a unitless line height out from the element's own font size, so
+ * relying on the page-level values made big headings overlap and small
+ * text double-spaced.
+ */
+const LINE_HEIGHT = 1.22;
+const BASE_FONT_SIZE = 9;
+
+function T({ style, ...props }: ComponentProps<typeof Text>) {
+  return (
+    <Text
+      hyphenationCallback={noHyphenation}
+      style={{ fontSize: BASE_FONT_SIZE, lineHeight: LINE_HEIGHT, ...(style as object) }}
+      {...props}
+    />
+  );
 }
 
 export default function GuaranteePdfDocument({
   logoDataUri,
-  guaranteeNumber,
-  title,
-  guaranteeType,
-  issueDate,
-  expiryDate,
-  durationYears,
-  clientName,
-  clientCompanyName,
-  clientEmail,
-  clientSecondaryEmail,
-  clientPhone,
-  clientAddressLines,
-  jobNumber,
-  jobTitle,
-  siteAddressLines,
-  contractNumber,
-  invoiceNumber,
-  coveredWorks,
-  terms,
-  exclusions,
-  customerMessage,
+  signatureDataUri,
+  certificate,
+  fontFamily = "Helvetica",
 }: GuaranteePdfDocumentProps) {
-  const companyLine = clientCompanyName?.trim() || "";
-  const customerLines = filledLines([
-    ...clientAddressLines,
-    clientEmail,
-    clientSecondaryEmail,
-    clientPhone,
-  ]);
-  const siteLines = filledLines(siteAddressLines);
-  const references = filledLines([
-    contractNumber ? `Contract ${contractNumber}` : null,
-    invoiceNumber ? `Invoice ${invoiceNumber}` : null,
-  ]);
-  const period =
-    durationYears && durationYears > 0
-      ? `${formatNumber(durationYears)} ${durationYears === 1 ? "year" : "years"}`
-      : "—";
+  const { company } = certificate;
+  const bold = { fontFamily, fontWeight: "bold" } as const;
 
   return (
     <Document
-      title={`${guaranteeNumber} - ${title}`}
-      author="Dry Home Damp Proofing Solutions Ltd"
-      subject="Guarantee"
+      title={`Certificate of Guarantee ${certificate.guaranteeNumber}`}
+      author={company.name}
     >
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={{ ...styles.page, fontFamily }}>
+        <View fixed style={styles.border} />
+
+        {/* HEADER */}
         <View style={styles.header}>
-          <View style={styles.brandRow}>
-            {logoDataUri ? (
-              <Image src={logoDataUri} style={styles.logo} />
-            ) : null}
+          <View style={styles.headerLogoCell}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text */}
+            {logoDataUri ? <Image src={logoDataUri} style={styles.logo} /> : null}
+          </View>
 
-            <View>
-              <Text style={styles.companyName}>
-                Dry Home Damp Proofing Solutions Ltd
-              </Text>
-              {COMPANY_LINES.map((line) => (
-                <Text key={line} style={styles.companyDetail}>
-                  {line}
-                </Text>
-              ))}
+          <View style={styles.headerText}>
+            <T style={{ ...styles.companyName, ...bold }}>{company.name}</T>
+            <T style={styles.contactLine}>
+              {`Tel ${company.phone}   |   ${company.email}   |   ${company.website}`}
+            </T>
+          </View>
+        </View>
+
+        <View style={styles.orangeRule} />
+
+        <View style={styles.titleBand}>
+          <T style={{ ...styles.titleText, ...bold }}>CERTIFICATE OF GUARANTEE</T>
+        </View>
+
+        <T style={{ ...styles.subtitle, ...bold }}>{certificate.subtitle}</T>
+
+        {/* DETAILS */}
+        <View style={styles.table}>
+          {certificate.rows.map((row, rowIndex) => (
+            <View key={rowIndex} style={styles.tableRow} wrap={false}>
+              {row.flatMap((item, itemIndex) => [
+                <View
+                  key={`l${itemIndex}`}
+                  style={{
+                    ...styles.cell,
+                    ...styles.labelCell,
+                    width: COLUMN_WIDTHS[itemIndex * 2],
+                  }}
+                >
+                  <T style={{ ...styles.labelText, ...bold }}>{item.label}</T>
+                </View>,
+                <View
+                  key={`v${itemIndex}`}
+                  style={{ ...styles.cell, width: COLUMN_WIDTHS[itemIndex * 2 + 1] }}
+                >
+                  <T
+                    style={
+                      item.strong
+                        ? { ...bold, color: RED, fontSize: 10 }
+                        : { fontFamily }
+                    }
+                  >
+                    {item.value}
+                  </T>
+                </View>,
+              ])}
             </View>
-          </View>
-
-          <View style={styles.docHeader}>
-            <Text style={styles.docLabel}>Guarantee</Text>
-            <Text style={styles.docNumber}>{guaranteeNumber}</Text>
-            {issueDate && (
-              <Text style={styles.dateText}>
-                Issued: {formatDate(issueDate)}
-              </Text>
-            )}
-            {expiryDate && (
-              <Text style={styles.dateText}>
-                Expires: {formatDate(expiryDate)}
-              </Text>
-            )}
-          </View>
+          ))}
         </View>
 
-        <View style={[styles.section, styles.twoColumn]}>
-          <View style={styles.column}>
-            <Text style={styles.smallLabel}>Issued To</Text>
-            <Text style={styles.boldText}>{clientName}</Text>
-            {companyLine && (
-              <Text style={styles.addressText}>{companyLine}</Text>
-            )}
-            {customerLines.length > 0 && (
-              <Text style={styles.addressText}>
-                {customerLines.join("\n")}
-              </Text>
-            )}
-          </View>
+        <T style={styles.intro}>{certificate.intro}</T>
 
-          <View style={styles.column}>
-            <Text style={styles.smallLabel}>Job</Text>
-            {jobNumber ? (
-              <>
-                <Text style={styles.boldText}>{jobNumber}</Text>
-                {jobTitle && (
-                  <Text style={styles.normalText}>{jobTitle}</Text>
-                )}
-              </>
-            ) : (
-              <Text style={styles.normalText}>No linked job</Text>
-            )}
-            {siteLines.length > 0 && (
-              <>
-                <Text style={styles.siteLabel}>Site</Text>
-                <Text style={styles.addressText}>
-                  {siteLines.join("\n")}
-                </Text>
-              </>
-            )}
-            {references.length > 0 && (
-              <Text style={styles.referenceText}>
-                {references.join("\n")}
-              </Text>
-            )}
-          </View>
-        </View>
+        {certificate.customerMessage ? (
+          <T style={styles.customerMessage}>{certificate.customerMessage}</T>
+        ) : null}
 
-        <View style={styles.titleSection}>
-          <Text style={styles.docTitle}>{title}</Text>
-          {customerMessage && (
-            <Text style={styles.messageText}>{customerMessage}</Text>
-          )}
-        </View>
+        {/* WORK COVERED */}
+        {certificate.works.length > 0 ? (
+          <Section title={CERTIFICATE_SECTION_TITLES.works} bold={bold}>
+            {certificate.works.map((work, index) => (
+              <View key={index} style={styles.listRow} wrap={false}>
+                <T style={styles.listMarker}>{`${index + 1}.`}</T>
+                <T style={styles.listBody}>
+                  {work.lead ? <T style={bold}>{work.lead}</T> : null}
+                  {work.text}
+                </T>
+              </View>
+            ))}
+          </Section>
+        ) : null}
 
-        <View style={styles.section} wrap={false}>
-          <Text style={styles.sectionTitle}>Guarantee details</Text>
+        {/* WHAT WE GUARANTEE */}
+        <Section title={CERTIFICATE_SECTION_TITLES.guarantee} bold={bold}>
+          {certificate.guarantees.map((text, index) => (
+            <Bullet key={index}>{text}</Bullet>
+          ))}
+        </Section>
 
-          <View style={styles.table}>
-            <View style={styles.tableHeader}>
-              <View style={styles.typeColumn}>
-                <Text style={styles.tableHeadingText}>Guarantee</Text>
-              </View>
-              <View style={styles.periodColumn}>
-                <Text style={styles.tableHeadingText}>Period</Text>
-              </View>
-              <View style={styles.dateColumn}>
-                <Text style={styles.tableHeadingText}>Start date</Text>
-              </View>
-              <View style={styles.dateColumn}>
-                <Text style={styles.tableHeadingText}>Expiry date</Text>
-              </View>
+        {/* HOW TO CLAIM */}
+        <Section title={CERTIFICATE_SECTION_TITLES.claim} bold={bold}>
+          <Bullet>{certificate.claim.text}</Bullet>
+          <Bullet>
+            {certificate.claim.insurerLead}
+            <T style={bold}>{certificate.claim.insurer}</T>
+          </Bullet>
+        </Section>
+
+        {/* NOT COVERED */}
+        <Section title={CERTIFICATE_SECTION_TITLES.notCovered} bold={bold}>
+          <T style={{ marginBottom: 1 }}>{certificate.notCoveredIntro}</T>
+          {certificate.notCovered.map((text, index) => (
+            <Bullet key={index}>{text}</Bullet>
+          ))}
+        </Section>
+
+        {/* AFTERCARE */}
+        <Section title={CERTIFICATE_SECTION_TITLES.aftercare} bold={bold}>
+          {certificate.aftercare.map((text, index) => (
+            <Bullet key={index}>{text}</Bullet>
+          ))}
+        </Section>
+
+        {/* LEGAL RIGHTS */}
+        <Section title={CERTIFICATE_SECTION_TITLES.legal} bold={bold}>
+          <T>{certificate.legalRights}</T>
+        </Section>
+
+        {/* SIGNATURES */}
+        <View style={styles.signatures} wrap={false}>
+          <View style={styles.signatureColumn}>
+            <T style={styles.signatureHeading}>
+              {`Signed for and on behalf of ${company.name}`}
+            </T>
+            <T style={styles.signatureLine}> </T>
+            <View style={styles.signatureLine}>
+              <T>Signature: ______________________________</T>
+              {signatureDataUri ? (
+                // eslint-disable-next-line jsx-a11y/alt-text
+                <Image src={signatureDataUri} style={styles.signatureImage} />
+              ) : null}
             </View>
+            <T style={styles.signatureLine}>{`Name: ${company.signatoryName}`}</T>
+            <T style={styles.signatureLine}>{`Position: ${company.signatoryPosition}`}</T>
+            <T style={styles.signatureLine}>{`Date: ${certificate.signedDate}`}</T>
+          </View>
 
-            <View style={styles.tableRow}>
-              <View style={styles.typeColumn}>
-                <Text style={[styles.itemText, styles.boldText]}>
-                  {guaranteeType}
-                </Text>
-              </View>
-              <View style={styles.periodColumn}>
-                <Text style={styles.itemText}>{period}</Text>
-              </View>
-              <View style={styles.dateColumn}>
-                <Text style={styles.itemText}>
-                  {issueDate ? formatDate(issueDate) : "—"}
-                </Text>
-              </View>
-              <View style={styles.dateColumn}>
-                <Text style={styles.itemText}>
-                  {expiryDate ? formatDate(expiryDate) : "—"}
-                </Text>
-              </View>
-            </View>
+          <View style={styles.signatureColumn}>
+            <T style={styles.signatureHeading}>Customer</T>
+            <T style={styles.signatureLine}> </T>
+            <T style={styles.signatureLine}> </T>
+            <T style={styles.signatureLine}>Signature: ______________________________</T>
+            <T style={styles.signatureLine}>{`Name: ${certificate.customerName}`}</T>
+            <T style={styles.signatureLine}> </T>
+            <T style={styles.signatureLine}>Date: ________________________</T>
           </View>
         </View>
 
-        <TextSection title="Covered works" text={coveredWorks} />
-        <TextSection title="Guarantee terms" text={terms} />
-        <TextSection title="Exclusions" text={exclusions} />
-
-        <View fixed style={styles.footer}>
-          <Text>
-            Dry Home Damp Proofing Solutions Ltd · dryhomedampproofing.co.uk
-          </Text>
-          <Text
-            render={({ pageNumber, totalPages }) =>
-              `Page ${pageNumber} of ${totalPages}`
-            }
-          />
-        </View>
+        <T fixed style={styles.footer}>
+          {certificate.footer}
+        </T>
       </Page>
     </Document>
   );
 }
 
-function TextSection({
+function Section({
   title,
-  text,
+  bold,
+  children,
 }: {
   title: string;
-  text: string | null;
+  bold: { fontFamily: string; fontWeight: "bold" };
+  children: ReactNode;
 }) {
-  if (!text?.trim()) {
-    return null;
-  }
-
   return (
-    <View style={styles.textSection}>
-      <Text style={styles.sectionTitle} minPresenceAhead={30}>
-        {title}
-      </Text>
-      <Text style={styles.bodyText}>{text.trim()}</Text>
+    <View>
+      <T style={{ ...styles.heading, ...bold }} minPresenceAhead={30}>
+        {title.toUpperCase()}
+      </T>
+      {children}
     </View>
   );
 }
 
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("en-GB", {
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
-function formatDate(value: string) {
-  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
-
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
+function Bullet({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.listRow} wrap={false}>
+      <T style={styles.listMarker}>•</T>
+      <T style={styles.listBody}>{children}</T>
+    </View>
+  );
 }

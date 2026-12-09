@@ -51,12 +51,8 @@ type ContractPdfDocumentProps = {
 
 const LOGO_RED = "#be1e2d";
 
+/* No street or registered office address is shown on customer documents. */
 const COMPANY_LINES = [
-  "Fullbrook Avenue",
-  "Spencers Wood",
-  "Reading",
-  "Berkshire",
-  "RG7 1FE",
   "0118 9740 020",
   "Contact@dryhomedampproofing.co.uk",
   "Company number 16804053",
