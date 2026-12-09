@@ -23,6 +23,8 @@ import {
 
 export type GuaranteePdfDocumentProps = {
   logoDataUri?: string | null;
+  /* James Telford's signature, drawn on the company signature line. */
+  signatureDataUri?: string | null;
   certificate: GuaranteeCertificate;
   /* "Carlito" when the bundled font loaded, otherwise "Helvetica". */
   fontFamily?: string;
@@ -193,6 +195,19 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
 
+  /*
+   * James Telford's signature on the company signature line, about 47 mm
+   * wide (as in the reference certificate). The image is placed so the
+   * baseline of the script sits on the underscore line.
+   */
+  signatureImage: {
+    position: "absolute",
+    left: 40,
+    top: -5,
+    width: 133.2,
+    height: 18.7,
+  },
+
   signatureHeading: {
     fontWeight: "bold",
     color: RED,
@@ -236,6 +251,7 @@ function T({ style, ...props }: ComponentProps<typeof Text>) {
 
 export default function GuaranteePdfDocument({
   logoDataUri,
+  signatureDataUri,
   certificate,
   fontFamily = "Helvetica",
 }: GuaranteePdfDocumentProps) {
@@ -371,7 +387,13 @@ export default function GuaranteePdfDocument({
               {`Signed for and on behalf of ${company.name}`}
             </T>
             <T style={styles.signatureLine}> </T>
-            <T style={styles.signatureLine}>Signature: ______________________________</T>
+            <View style={styles.signatureLine}>
+              <T>Signature: ______________________________</T>
+              {signatureDataUri ? (
+                // eslint-disable-next-line jsx-a11y/alt-text
+                <Image src={signatureDataUri} style={styles.signatureImage} />
+              ) : null}
+            </View>
             <T style={styles.signatureLine}>{`Name: ${company.signatoryName}`}</T>
             <T style={styles.signatureLine}>{`Position: ${company.signatoryPosition}`}</T>
             <T style={styles.signatureLine}>{`Date: ${certificate.signedDate}`}</T>

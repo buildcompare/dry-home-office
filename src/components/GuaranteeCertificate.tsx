@@ -199,8 +199,21 @@ export default function GuaranteeCertificate({
               <p className="font-bold" style={{ color: RED }}>
                 Signed for and on behalf of {company.name}
               </p>
-              <p className="mt-[1.9em] print:mt-[0.6em]">
+              <p className="relative mt-[1.9em] print:mt-[0.6em]">
                 Signature: ______________________________
+                {/*
+                  James Telford's signature, about 47 mm (133 pt) wide, with
+                  the baseline of the script resting on the underscore line.
+                */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/signature-james-telford.png"
+                  alt=""
+                  aria-hidden="true"
+                  width={1104}
+                  height={155}
+                  className="pointer-events-none absolute left-[4.44em] top-[-0.55em] w-[14.8em] max-w-none"
+                />
               </p>
               <p>Name: {company.signatoryName}</p>
               <p>Position: {company.signatoryPosition}</p>

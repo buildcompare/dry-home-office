@@ -18,10 +18,12 @@ const nextConfig: NextConfig = {
     "/guarantees/*/pdf": [
       "./public/fonts/Carlito-*.ttf",
       "./public/dryhome-guarantee-logo.png",
+      "./public/signature-james-telford.png",
     ],
     "/guarantees/*/send": [
       "./public/fonts/Carlito-*.ttf",
       "./public/dryhome-guarantee-logo.png",
+      "./public/signature-james-telford.png",
     ],
   },
 

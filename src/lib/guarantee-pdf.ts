@@ -347,16 +347,33 @@ async function loadCertificateLogoDataUri() {
   }
 }
 
+async function loadCertificateSignatureDataUri() {
+  try {
+    const signature = await readFile(
+      path.join(process.cwd(), "public", "signature-james-telford.png")
+    );
+
+    return `data:image/png;base64,${signature.toString("base64")}`;
+  } catch (error) {
+    // The certificate still renders with a blank signature line.
+    console.error("Unable to load the certificate signature:", error);
+
+    return null;
+  }
+}
+
 export async function renderGuaranteePdf(
   source: GuaranteePdfSource
 ): Promise<Buffer> {
-  const [logoDataUri, fontFamily] = await Promise.all([
+  const [logoDataUri, fontFamily, signatureDataUri] = await Promise.all([
     loadCertificateLogoDataUri(),
     loadCertificateFont(),
+    loadCertificateSignatureDataUri(),
   ]);
 
   const document = React.createElement(GuaranteePdfDocument, {
     logoDataUri,
+    signatureDataUri,
     fontFamily,
     certificate: guaranteeCertificateFromSource(source),
   }) as unknown as React.ReactElement<DocumentProps>;
