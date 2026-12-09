@@ -12,6 +12,10 @@ import {
   toResendRecipients,
 } from "@/lib/email-recipients";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
+import {
+  clientGreetingName,
+  applyGreetingNameToFirstLine,
+} from "@/lib/client-greeting";
 import { loadPdfLogoDataUri } from "@/lib/pdf-logo";
 import QuotePdfDocument from "@/components/QuotePdfDocument";
 
@@ -26,6 +30,7 @@ type RouteProps = {
 
 type TemplateValues = {
   client_name: string;
+  greeting_name: string;
   job_title: string;
   quote_number: string;
   quote_total: string;
@@ -36,7 +41,7 @@ const fallbackQuoteTemplate = {
   subject:
     "Quotation {{quote_number}} from Dry Home Damp Proofing Solutions",
 
-  body: `Hi {{client_name}},
+  body: `Hi {{greeting_name}},
 
 Thank you for giving us the opportunity to quote for the works at your property.
 
@@ -176,6 +181,10 @@ export async function GET(
   const values: TemplateValues = {
     client_name:
       clientName,
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     job_title:
       jobTitle,
@@ -209,7 +218,9 @@ export async function GET(
   const body =
     cleanComposerBody(
       replaceTemplatePlaceholders(
-        template.body,
+        applyGreetingNameToFirstLine(
+          template.body
+        ),
         {
           ...values,
           view_link: "",
@@ -414,6 +425,10 @@ export async function POST(
   const values: TemplateValues = {
     client_name:
       clientName,
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     job_title:
       jobTitle,
@@ -442,7 +457,9 @@ export async function POST(
   const defaultBody =
     cleanComposerBody(
       replaceTemplatePlaceholders(
-        context.template.body,
+        applyGreetingNameToFirstLine(
+          context.template.body
+        ),
         {
           ...values,
           view_link: "",
@@ -1038,6 +1055,7 @@ async function loadQuoteContext(
         clients (
           id,
           display_name,
+          friendly_name,
           first_name,
           last_name,
           email,

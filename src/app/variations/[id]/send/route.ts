@@ -15,6 +15,10 @@ import {
   toResendRecipients,
 } from "@/lib/email-recipients";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
+import {
+  clientGreetingName,
+  applyGreetingNameToFirstLine,
+} from "@/lib/client-greeting";
 
 export const runtime =
   "nodejs";
@@ -28,7 +32,7 @@ type RouteProps = {
 const FALLBACK_SUBJECT =
   "Variation {{variation_number}} from Dry Home Damp Proofing Solutions";
 
-const FALLBACK_BODY = `Hi {{client_name}},
+const FALLBACK_BODY = `Hi {{greeting_name}},
 
 During the course of the works, additional works have been identified which fall outside the scope of the original quotation.
 
@@ -127,6 +131,10 @@ export async function GET(
       getClientName(
         client
       ),
+    greeting_name:
+      clientGreetingName(
+        client
+      ),
 
     variation_number:
       variation.variation_number,
@@ -152,7 +160,9 @@ export async function GET(
 
   const body =
     renderTemplate(
-      template.body,
+      applyGreetingNameToFirstLine(
+        template.body
+      ),
       values
     )
       .replace(
@@ -682,6 +692,7 @@ async function loadVariation(
       clients (
         id,
         display_name,
+          friendly_name,
         first_name,
         last_name,
         email

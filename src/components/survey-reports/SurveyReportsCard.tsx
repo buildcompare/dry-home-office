@@ -36,6 +36,8 @@ function formatWhen(value: string | null, withTime = true) {
 
 export type SurveyReportsCustomer = {
   clientName: string | null;
+  /* Greeting for the report email ("Hi …,"): friendly name when set. */
+  greetingName?: string | null;
   primaryEmail: string | null;
   secondaryEmail: string | null;
   siteText: string | null;
@@ -177,7 +179,7 @@ function ReportRow({
                 reportTitle={title}
                 sizeBytes={report.size_bytes}
                 alreadySent={Boolean(report.sent_at)}
-                clientName={customer.clientName}
+                clientName={customer.greetingName ?? customer.clientName}
                 primaryEmail={customer.primaryEmail}
                 secondaryEmail={customer.secondaryEmail}
                 siteText={customer.siteText}
