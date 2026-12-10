@@ -5,6 +5,7 @@ import Sidebar from "@/components/Sidebar";
 import EmailInvoiceButton from "@/components/EmailInvoiceButton";
 import { createClient } from "@/lib/supabase/server";
 import { loadClientSecondaryEmail } from "@/lib/client-secondary-email";
+import { canEditInvoice } from "@/lib/invoice-edit";
 import { recordInvoicePayment } from "../actions";
 
 type InvoicePageProps = {
@@ -17,6 +18,7 @@ type InvoicePageProps = {
     error?: string;
     warning?: string;
     payment?: string;
+    updated?: string;
   }>;
 };
 
@@ -203,6 +205,14 @@ export default async function InvoicePage({
       ? "Part Paid"
       : invoice.status;
 
+  /*
+   * Editable only while it is an unsent Draft with no payments. Sent,
+   * Viewed, Part Paid, Paid, Overdue and Cancelled hide the button.
+   */
+  const canEdit =
+    canEditInvoice(invoice, payments.length) &&
+    displayStatus === "Draft";
+
   const today = new Date()
     .toISOString()
     .slice(0, 10);
@@ -220,6 +230,12 @@ export default async function InvoicePage({
             <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800">
               Invoice emailed successfully to{" "}
               {invoice.sent_to || client?.email}.
+            </div>
+          )}
+
+          {query.updated === "1" && (
+            <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800">
+              Invoice updated. It has not been sent.
             </div>
           )}
 
@@ -267,6 +283,15 @@ export default async function InvoicePage({
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
+                {canEdit && (
+                  <Link
+                    href={`/invoices/${invoice.id}/edit`}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Edit invoice
+                  </Link>
+                )}
+
                 <a
                   href={`/invoices/${invoice.id}/pdf`}
                   className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"

@@ -4,9 +4,11 @@ import {
   createClient,
 } from "@/lib/supabase/server";
 
-import InvoiceForm, {
+import {
   type InvoiceDefaultItem,
 } from "@/components/InvoiceForm";
+
+import InvoiceFormFields from "../invoice-form-fields";
 
 import {
   addInvoice,
@@ -1148,453 +1150,86 @@ export default async function NewInvoicePage({
           }
           className="space-y-6"
         >
-          {/* =================================================
-              SOURCE
-              ================================================= */}
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-4 text-lg font-semibold text-slate-900">
-              Invoice Source
-            </h2>
-
-            <div className="grid gap-5 md:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="contract_id"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Contract
-                </label>
-
-                <select
-                  id="contract_id"
-                  name="contract_id"
-                  defaultValue={
-                    selectedContractId
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">
-                    No contract
-                  </option>
-
-                  {contracts.map(
-                    (
-                      contract
-                    ) => (
-                      <option
-                        key={
-                          contract.id
-                        }
-                        value={
-                          contract.id
-                        }
-                      >
-                        {contract.contract_number ||
-                          contract.title ||
-                          "Signed contract"}
-                      </option>
-                    )
-                  )}
-                </select>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  Contracts are optional.
-                </p>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="quote_id"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Accepted Quote
-                </label>
-
-                <select
-                  id="quote_id"
-                  name="quote_id"
-                  defaultValue={
-                    sourceQuoteId
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">
-                    No linked quote
-                  </option>
-
-                  {acceptedQuotes.map(
-                    (
-                      quote
-                    ) => (
-                      <option
-                        key={
-                          quote.id
-                        }
-                        value={
-                          quote.id
-                        }
-                      >
-                        {quote.quote_number ||
-                          quote.title ||
-                          "Accepted quote"}
-                      </option>
-                    )
-                  )}
-
-                  {selectedQuote &&
-                    !acceptedQuotes.some(
-                      (
-                        quote
-                      ) =>
-                        quote.id ===
-                        selectedQuote.id
-                    ) && (
-                      <option
-                        value={
-                          selectedQuote.id
-                        }
-                      >
-                        {selectedQuote.quote_number ||
-                          selectedQuote.title ||
-                          "Linked quote"}
-                      </option>
-                    )}
-                </select>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  Quotes are optional. Leave this blank to invoice the job directly.
-                </p>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="client_id"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Client
-                </label>
-
-                <select
-                  id="client_id"
-                  name="client_id"
-                  required
-                  defaultValue={
-                    sourceClientId
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">
-                    Select client
-                  </option>
-
-                  {clients.map(
-                    (
-                      client
-                    ) => (
-                      <option
-                        key={
-                          client.id
-                        }
-                        value={
-                          client.id
-                        }
-                      >
-                        {clientName(
-                          client
-                        )}
-                      </option>
-                    )
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="job_id"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Job
-                </label>
-
-                <select
-                  id="job_id"
-                  name="job_id"
-                  defaultValue={
-                    sourceJobId
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">
-                    No linked job
-                  </option>
-
-                  {jobs.map(
-                    (
-                      job
-                    ) => (
-                      <option
-                        key={
-                          job.id
-                        }
-                        value={
-                          job.id
-                        }
-                      >
-                        {jobName(
-                          job
-                        )}
-                      </option>
-                    )
-                  )}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* =================================================
-              DETAILS
-              ================================================= */}
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-4 text-lg font-semibold text-slate-900">
-              Invoice Details
-            </h2>
-
-            <div className="grid gap-5 md:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="invoice_type"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Invoice Type
-                </label>
-
-                <select
-                  id="invoice_type"
-                  name="invoice_type"
-                  defaultValue={
-                    sourceQuoteId
-                      ? invoiceTypeForQuoteConversion(
-                          portion || "full",
-                          alreadyInvoiced
-                        )
-                      : alreadyInvoiced >
-                          0
-                        ? "Interim"
-                        : selectedContractId
-                          ? "Deposit"
-                          : "Final"
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="Deposit">
-                    Deposit
-                  </option>
-
-                  <option value="Interim">
-                    Interim
-                  </option>
-
-                  <option value="Final">
-                    Final
-                  </option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="title"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Invoice Title
-                </label>
-
-                <input
-                  spellCheck
-                  id="title"
-                  name="title"
-                  type="text"
-                  defaultValue={
-                    sourceTitle
-                  }
-                  required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="invoice_date"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Invoice Date
-                </label>
-
-                <input
-                  spellCheck={false}
-                  id="invoice_date"
-                  name="invoice_date"
-                  type="date"
-                  defaultValue={
-                    todayDate()
-                  }
-                  required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="due_date"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Due Date
-                </label>
-
-                <input
-                  spellCheck={false}
-                  id="due_date"
-                  name="due_date"
-                  type="date"
-                  defaultValue={
-                    todayDate()
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label
-                  htmlFor="description"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Description
-                </label>
-
-                <textarea
-                  spellCheck
-                  id="description"
-                  name="description"
-                  rows={
-                    4
-                  }
-                  defaultValue={
-                    sourceDescription
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* =================================================
-              LINE ITEMS
-              ================================================= */}
-
-          <InvoiceForm
-            defaultAmount={
-              hasSource
+          <InvoiceFormFields
+            contracts={contracts.map((contract) => ({
+              id: contract.id,
+              label:
+                contract.contract_number ||
+                contract.title ||
+                "Signed contract",
+            }))}
+            quotes={[
+              ...acceptedQuotes.map((quote) => ({
+                id: quote.id,
+                label:
+                  quote.quote_number ||
+                  quote.title ||
+                  "Accepted quote",
+              })),
+              ...(selectedQuote &&
+              !acceptedQuotes.some(
+                (quote) => quote.id === selectedQuote.id
+              )
+                ? [
+                    {
+                      id: selectedQuote.id,
+                      label:
+                        selectedQuote.quote_number ||
+                        selectedQuote.title ||
+                        "Linked quote",
+                    },
+                  ]
+                : []),
+            ]}
+            clients={clients.map((client) => ({
+              id: client.id,
+              label: clientName(client),
+            }))}
+            jobs={jobs.map((job) => ({
+              id: job.id,
+              label: jobName(job),
+            }))}
+            defaults={{
+              contractId: selectedContractId,
+              quoteId: sourceQuoteId,
+              clientId: sourceClientId,
+              jobId: sourceJobId,
+              invoiceType: sourceQuoteId
+                ? invoiceTypeForQuoteConversion(
+                    portion || "full",
+                    alreadyInvoiced
+                  )
+                : alreadyInvoiced > 0
+                  ? "Interim"
+                  : selectedContractId
+                    ? "Deposit"
+                    : "Final",
+              title: sourceTitle,
+              invoiceDate: todayDate(),
+              dueDate: todayDate(),
+              description: sourceDescription,
+              customerMessage: "",
+              paymentTerms: "Payment due on receipt.",
+              internalNotes: "",
+            }}
+            itemsProps={{
+              defaultAmount: hasSource
                 ? portion === "deposit"
                   ? portionTotal
                   : remainingBalance
-                : 0
-            }
-            defaultDescription={
-              sourceTitle
-            }
-            defaultItems={
-              defaultItems
-            }
-            defaultVatEnabled={
-              defaultVatEnabled
-            }
-            defaultVatRate={
-              defaultVatRate
-            }
-            itemsBanner={
-              itemsBanner
-            }
-            maxAmount={
-              hasSource &&
-              approvedJobValue >
-                0
-                ? remainingBalance
-                : undefined
-            }
+                : 0,
+              defaultDescription: sourceTitle,
+              defaultItems,
+              defaultVatEnabled,
+              defaultVatRate,
+              itemsBanner,
+              maxAmount:
+                hasSource && approvedJobValue > 0
+                  ? remainingBalance
+                  : undefined,
+            }}
           />
 
-          {/* =================================================
-              CUSTOMER & PAYMENT
-              ================================================= */}
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-4 text-lg font-semibold text-slate-900">
-              Customer & Payment
-            </h2>
-
-            <div className="space-y-5">
-              <div>
-                <label
-                  htmlFor="customer_message"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Customer Message
-                </label>
-
-                <textarea
-                  spellCheck
-                  id="customer_message"
-                  name="customer_message"
-                  rows={
-                    3
-                  }
-                  placeholder="Optional message shown to the customer."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="payment_terms"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Payment Terms
-                </label>
-
-                <textarea
-                  spellCheck
-                  id="payment_terms"
-                  name="payment_terms"
-                  rows={
-                    3
-                  }
-                  defaultValue="Payment due on receipt."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="internal_notes"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Internal Notes
-                </label>
-
-                <textarea
-                  spellCheck
-                  id="internal_notes"
-                  name="internal_notes"
-                  rows={
-                    3
-                  }
-                  placeholder="These notes are for DryHome Office only."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-          </div>
 
           <div className="flex justify-end gap-3">
             <Link
