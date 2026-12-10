@@ -5,6 +5,10 @@ import { requireOfficeOwner } from "@/lib/staff-auth";
 import { createClient } from "@/lib/supabase/server";
 import { calculateInvoiceTotals, insertInvoiceWithItems } from "@/lib/invoice-create";
 import { applyInvoicePayment } from "@/lib/invoice-payment";
+import {
+  invoiceEditBlockReason,
+  loadInvoiceBalanceCap,
+} from "@/lib/invoice-edit";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -935,6 +939,518 @@ export async function addInvoice(
 
   redirect(
     `/invoices/${invoice.id}`
+  );
+}
+
+/* =========================================================
+   UPDATE INVOICE
+   Edits an invoice that has not been sent. It keeps the id,
+   invoice number, public token, status, links and payments;
+   only the details, line items and totals change.
+   ========================================================= */
+
+export async function updateInvoice(
+  formData: FormData
+) {
+  await requireOfficeOwner();
+
+  const supabase =
+    await createClient();
+
+  const invoiceId =
+    String(
+      formData.get("invoice_id") ?? ""
+    ).trim();
+
+  if (!invoiceId) {
+    redirect(
+      "/invoices?error=Unable%20to%20find%20the%20invoice"
+    );
+  }
+
+  const back = `/invoices/${invoiceId}/edit`;
+
+  const fail = (
+    message: string
+  ): never =>
+    redirect(
+      `${back}?error=${encodeURIComponent(
+        message
+      )}`
+    );
+
+  /* =======================================================
+     LOAD THE INVOICE AND REFUSE IF IT HAS BEEN SENT
+     ======================================================= */
+
+  const { data: original, error: loadError } =
+    await supabase
+      .from("invoices")
+      .select(`
+        id,
+        invoice_number,
+        public_token,
+        client_id,
+        job_id,
+        quote_id,
+        contract_id,
+        invoice_type,
+        title,
+        description,
+        invoice_date,
+        due_date,
+        status,
+        subtotal,
+        vat_enabled,
+        vat_rate,
+        vat_amount,
+        amount,
+        amount_paid,
+        customer_message,
+        payment_terms,
+        internal_notes,
+        sent_at,
+        sent_to,
+        viewed_at,
+        paid_at
+      `)
+      .eq("id", invoiceId)
+      .maybeSingle();
+
+  if (loadError || !original) {
+    console.error(
+      "Invoice edit load error:",
+      loadError
+    );
+
+    redirect(
+      "/invoices?error=Unable%20to%20find%20the%20invoice"
+    );
+  }
+
+  const { count: paymentCount, error: paymentsError } =
+    await supabase
+      .from("invoice_payments")
+      .select("id", {
+        count: "exact",
+        head: true,
+      })
+      .eq("invoice_id", invoiceId);
+
+  if (paymentsError) {
+    console.error(
+      "Invoice edit payments check error:",
+      paymentsError
+    );
+
+    fail(
+      "The invoice's payments could not be checked, so nothing was changed."
+    );
+  }
+
+  const blockReason =
+    invoiceEditBlockReason(
+      original!,
+      paymentCount ?? 0
+    );
+
+  if (blockReason) {
+    redirect(
+      `/invoices/${invoiceId}?error=${encodeURIComponent(
+        blockReason
+      )}`
+    );
+  }
+
+  /* =======================================================
+     READ THE FORM
+     The client, job, quote and contract links are never read
+     from the form: they stay exactly as the invoice has them.
+     ======================================================= */
+
+  const text = (name: string) =>
+    String(
+      formData.get(name) ?? ""
+    ).trim();
+
+  const invoiceType =
+    text("invoice_type") ||
+    original!.invoice_type ||
+    "Interim";
+
+  const title =
+    text("title") || "Invoice";
+
+  const description =
+    text("description") || null;
+
+  const invoiceDate =
+    text("invoice_date") || null;
+
+  const dueDate =
+    text("due_date") || null;
+
+  const customerMessage =
+    text("customer_message") || null;
+
+  const paymentTerms =
+    text("payment_terms") || null;
+
+  const internalNotes =
+    text("internal_notes") || null;
+
+  const vatEnabledValue =
+    text("vat_enabled").toLowerCase();
+
+  const vatEnabled =
+    vatEnabledValue === "true" ||
+    vatEnabledValue === "on" ||
+    vatEnabledValue === "1";
+
+  const vatRateRaw = Number(
+    formData.get("vat_rate") ?? 20
+  );
+
+  const vatRate = Number.isFinite(
+    vatRateRaw
+  )
+    ? vatRateRaw
+    : 20;
+
+  let items: InvoiceItem[] = [];
+
+  try {
+    const parsed = JSON.parse(
+      String(
+        formData.get("items") ?? "[]"
+      )
+    );
+
+    if (Array.isArray(parsed)) {
+      items = parsed;
+    }
+  } catch {
+    fail(
+      "The invoice items could not be read."
+    );
+  }
+
+  const cleanedItems = items
+    .map((item) => {
+      const quantity = Number(
+        item.quantity ?? 0
+      );
+
+      const unitPrice = Number(
+        item.unit_price ?? 0
+      );
+
+      return {
+        description: String(
+          item.description ?? ""
+        ).trim(),
+        quantity: Number.isFinite(
+          quantity
+        )
+          ? quantity
+          : 0,
+        unit:
+          String(
+            item.unit ?? ""
+          ).trim() || "item",
+        unit_price: Number.isFinite(
+          unitPrice
+        )
+          ? unitPrice
+          : 0,
+        item_type:
+          String(
+            item.item_type ?? ""
+          ).trim() || "Labour",
+      };
+    })
+    .filter(
+      (item) =>
+        item.description !== "" ||
+        item.unit_price !== 0
+    );
+
+  if (cleanedItems.length === 0) {
+    fail(
+      "Please add at least one invoice item."
+    );
+  }
+
+  /* =======================================================
+     TOTALS (same maths as addInvoice)
+     ======================================================= */
+
+  const { subtotal, vatAmount, total } =
+    calculateInvoiceTotals(
+      cleanedItems,
+      vatEnabled,
+      vatRate
+    );
+
+  if (subtotal <= 0) {
+    fail(
+      "The invoice amount must be greater than £0."
+    );
+  }
+
+  /* =======================================================
+     SAME CEILING AS A NEW INVOICE
+     Approved job value (or contract balance) minus every
+     other invoice, leaving this invoice out of the sum.
+     ======================================================= */
+
+  let cap = null as Awaited<
+    ReturnType<
+      typeof loadInvoiceBalanceCap
+    >
+  >;
+
+  try {
+    cap = await loadInvoiceBalanceCap(
+      supabase,
+      original!
+    );
+  } catch (error) {
+    fail(
+      error instanceof Error
+        ? error.message
+        : "Unable to check the remaining balance."
+    );
+  }
+
+  if (
+    cap &&
+    toPence(total) >
+      toPence(cap.remaining)
+  ) {
+    fail(
+      cap.kind === "job"
+        ? `This invoice cannot exceed the remaining approved job balance of £${cap.remaining.toFixed(
+            2
+          )}.`
+        : `This invoice cannot exceed the remaining contract balance of £${cap.remaining.toFixed(
+            2
+          )}.`
+    );
+  }
+
+  /* =======================================================
+     SAVE
+     1. Update the invoice row, only if it is still an unsent
+        Draft (guards against a send happening meanwhile).
+     2. Replace the line items.
+     If the items cannot be replaced, put everything back.
+     ======================================================= */
+
+  const { data: oldItems, error: oldItemsError } =
+    await supabase
+      .from("invoice_items")
+      .select("*")
+      .eq("invoice_id", invoiceId);
+
+  if (oldItemsError) {
+    console.error(
+      "Invoice edit items load error:",
+      oldItemsError
+    );
+
+    fail(
+      "The current line items could not be loaded, so nothing was changed."
+    );
+  }
+
+  const { data: updatedRows, error: updateError } =
+    await supabase
+      .from("invoices")
+      .update({
+        invoice_type: invoiceType,
+        title,
+        description,
+        invoice_date: invoiceDate,
+        due_date: dueDate,
+        subtotal,
+        vat_enabled: vatEnabled,
+        vat_rate: vatEnabled
+          ? vatRate
+          : 0,
+        vat_amount: vatAmount,
+        amount: total,
+        customer_message:
+          customerMessage,
+        payment_terms: paymentTerms,
+        internal_notes: internalNotes,
+      })
+      .eq("id", invoiceId)
+      .eq("status", "Draft")
+      .is("sent_at", null)
+      .select("id");
+
+  if (updateError) {
+    console.error(
+      "Invoice edit update error:",
+      updateError
+    );
+
+    fail(
+      updateError.message ||
+        "The invoice could not be saved."
+    );
+  }
+
+  if (
+    !updatedRows ||
+    updatedRows.length === 0
+  ) {
+    redirect(
+      `/invoices/${invoiceId}?error=${encodeURIComponent(
+        "This invoice has already been sent and can no longer be edited."
+      )}`
+    );
+  }
+
+  async function restoreOriginal() {
+    const { error: headerRestoreError } =
+      await supabase
+        .from("invoices")
+        .update({
+          invoice_type:
+            original!.invoice_type,
+          title: original!.title,
+          description:
+            original!.description,
+          invoice_date:
+            original!.invoice_date,
+          due_date:
+            original!.due_date,
+          subtotal:
+            original!.subtotal,
+          vat_enabled:
+            original!.vat_enabled,
+          vat_rate:
+            original!.vat_rate,
+          vat_amount:
+            original!.vat_amount,
+          amount: original!.amount,
+          customer_message:
+            original!
+              .customer_message,
+          payment_terms:
+            original!.payment_terms,
+          internal_notes:
+            original!.internal_notes,
+        })
+        .eq("id", invoiceId);
+
+    if (headerRestoreError) {
+      console.error(
+        "Invoice edit restore error:",
+        headerRestoreError
+      );
+    }
+
+    await supabase
+      .from("invoice_items")
+      .delete()
+      .eq("invoice_id", invoiceId);
+
+    if (
+      oldItems &&
+      oldItems.length > 0
+    ) {
+      const { error: itemsRestoreError } =
+        await supabase
+          .from("invoice_items")
+          .insert(oldItems);
+
+      if (itemsRestoreError) {
+        console.error(
+          "Invoice edit items restore error:",
+          itemsRestoreError
+        );
+      }
+    }
+  }
+
+  const { error: deleteError } =
+    await supabase
+      .from("invoice_items")
+      .delete()
+      .eq("invoice_id", invoiceId);
+
+  if (deleteError) {
+    console.error(
+      "Invoice edit items delete error:",
+      deleteError
+    );
+
+    await restoreOriginal();
+
+    fail(
+      "The line items could not be replaced, so nothing was changed."
+    );
+  }
+
+  const { error: insertError } =
+    await supabase
+      .from("invoice_items")
+      .insert(
+        cleanedItems.map(
+          (item, index) => ({
+            invoice_id: invoiceId,
+            description:
+              item.description,
+            quantity: item.quantity,
+            unit: item.unit,
+            unit_price:
+              item.unit_price,
+            item_type: item.item_type,
+            sort_order: index,
+          })
+        )
+      );
+
+  if (insertError) {
+    console.error(
+      "Invoice edit items insert error:",
+      insertError
+    );
+
+    await restoreOriginal();
+
+    fail(
+      "The line items could not be saved, so nothing was changed."
+    );
+  }
+
+  /* =======================================================
+     REFRESH
+     ======================================================= */
+
+  revalidatePath("/invoices");
+  revalidatePath(
+    `/invoices/${invoiceId}`
+  );
+
+  for (const [path, id] of [
+    ["quotes", original!.quote_id],
+    ["contracts", original!.contract_id],
+    ["clients", original!.client_id],
+    ["jobs", original!.job_id],
+  ] as const) {
+    if (id) {
+      revalidatePath(
+        `/${path}/${id}`
+      );
+    }
+  }
+
+  redirect(
+    `/invoices/${invoiceId}?updated=1`
   );
 }
 
