@@ -87,12 +87,12 @@ export default function SetPasswordPage() {
         <div className="p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <Image
-            src="/dryhome-logo-light.png"
+            src="/dryhome-comfortaa-wide-light.png"
             alt="Dry Home Damp Proofing Solutions"
-            width={160}
-            height={160}
+            width={1200}
+            height={334}
             priority
-            className="h-28 w-28 object-contain"
+            className="mb-3 h-auto w-72 max-w-full"
           />
           <h1 className="mt-2 text-2xl font-bold text-[#252525]">Choose your password</h1>
           <p className="mt-1 text-sm text-slate-500">DryHome staff account</p>

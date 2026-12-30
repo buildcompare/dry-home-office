@@ -27,12 +27,12 @@ export default function LegalPage({
       <header className="border-b border-slate-200">
         <div className="mx-auto max-w-3xl px-5 py-6">
           <Image
-            src="/dryhome-logo-light.png"
+            src="/dryhome-comfortaa-wide-light.png"
             alt="Dry Home Damp Proofing Solutions"
-            width={160}
-            height={160}
+            width={1200}
+            height={334}
             priority
-            className="h-28 w-28 object-contain"
+            className="h-auto w-56 max-w-full"
           />
         </div>
       </header>

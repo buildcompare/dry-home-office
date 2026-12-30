@@ -65,8 +65,9 @@ const styles = StyleSheet.create({
   },
 
   logo: {
+    // Stacked Comfortaa logo (800x562), same width as before.
     width: 94,
-    height: 60,
+    height: 66,
     objectFit: "contain",
   },
 

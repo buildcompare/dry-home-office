@@ -172,12 +172,12 @@ export default async function CustomerQuotePage({
         {/* Logo */}
         <div className="mb-8 flex justify-center">
           <Image
-            src="/dryhome-logo-light.png"
+            src="/dryhome-comfortaa-wide-light.png"
             alt="Dry Home Damp Proofing Solutions"
-            width={250}
-            height={100}
+            width={1200}
+            height={334}
             priority
-            className="h-auto max-h-24 w-auto"
+            className="h-auto w-64 max-w-full sm:w-80"
           />
         </div>
 
