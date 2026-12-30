@@ -6,6 +6,7 @@ import SurveyPaymentBadge from "@/components/SurveyPaymentBadge";
 import { createClient } from "@/lib/supabase/server";
 import { loadSurveyInvoicesByJob } from "@/lib/survey-payments";
 import { isSurveyJob, surveyPaymentState } from "@/lib/survey";
+import { getJobListAddress } from "@/lib/job-list-address";
 
 type JobsPageProps = {
   searchParams: Promise<{
@@ -50,7 +51,10 @@ export default async function JobsPage({
       title,
       job_type,
       status,
+      address_line_1,
+      address_line_2,
       town,
+      county,
       postcode,
       survey_date,
       start_date,
@@ -61,7 +65,12 @@ export default async function JobsPage({
       clients (
         display_name,
         first_name,
-        last_name
+        last_name,
+        address_line_1,
+        address_line_2,
+        town,
+        county,
+        postcode
       )
     `)
     .order(
@@ -472,6 +481,12 @@ export default async function JobsPage({
                             ) ||
                           "—";
 
+                        const shortAddress =
+                          getJobListAddress(
+                            job,
+                            clientData
+                          );
+
                         const relevantDate =
                           currentView ===
                           "completed"
@@ -505,6 +520,15 @@ export default async function JobsPage({
                                 {job.title ||
                                   "Untitled job"}
                               </p>
+
+                              {shortAddress && (
+                                <p
+                                  className="mt-1 w-36 line-clamp-2 break-words text-sm text-slate-600 md:w-28 md:min-w-full"
+                                  title={shortAddress.full}
+                                >
+                                  {shortAddress.short}
+                                </p>
+                              )}
                             </TableCell>
 
                             <TableCell>
