@@ -2,12 +2,11 @@ import path from "path";
 import { readFile } from "fs/promises";
 
 /*
- * Shared logo for every generated PDF (quote and contract).
+ * Shared logo for every generated PDF (quote, invoice and contract,
+ * and the guarantee certificate if its own logo cannot be read).
  *
- * PDFs have a white page, so they must use the dark-text logo
- * (public/dryhome-logo-light.png, "light" = for light backgrounds).
- * public/dryhome-logo.png is the white-text variant for the dark
- * sidebar and dark page headers, and is invisible on a white PDF.
+ * PDFs have a white page, so they use the wide Comfortaa logo for
+ * light backgrounds (public/dryhome-comfortaa-wide-light.png).
  */
 let cachedLogo: Promise<string | null> | null = null;
 
@@ -22,7 +21,7 @@ export function loadPdfLogoDataUri(): Promise<string | null> {
 async function readLogo(): Promise<string | null> {
   try {
     const logoBuffer = await readFile(
-      path.join(process.cwd(), "public", "dryhome-logo-light.png")
+      path.join(process.cwd(), "public", "dryhome-comfortaa-wide-light.png")
     );
 
     return `data:image/png;base64,${logoBuffer.toString("base64")}`;

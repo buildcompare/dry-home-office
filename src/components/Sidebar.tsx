@@ -150,18 +150,15 @@ export default function Sidebar() {
       {/* LOGO */}
 
       <div className="mb-10 flex flex-col items-center px-2 pt-10">
-        {/* PNG is 500x500 with the mark inset (y 152–348). Clip that transparent band so OFFICE sits just under the artwork. */}
-        <div className="h-[calc(14rem*197/500)] w-56 overflow-hidden">
-          <Image
-            src="/dryhome-logo.png"
-            alt="Dry Home Damp Proofing Solutions"
-            width={500}
-            height={500}
-            className="h-56 w-56 max-w-none object-cover object-center"
-            style={{ marginTop: "calc(14rem * -152 / 500)" }}
-            priority
-          />
-        </div>
+        {/* Stacked Comfortaa logo for dark backgrounds, shown whole (no crop). */}
+        <Image
+          src="/dryhome-comfortaa-stacked-dark.png"
+          alt="Dry Home Damp Proofing Solutions"
+          width={800}
+          height={562}
+          className="h-auto w-48"
+          priority
+        />
 
         <span className="mt-1 text-center text-sm font-semibold tracking-[0.25em] text-slate-300">
           OFFICE

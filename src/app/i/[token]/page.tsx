@@ -224,14 +224,14 @@ export default async function CustomerInvoicePage({
         )}
         <div className="overflow-hidden rounded-2xl bg-white shadow-lg">
           <header className="bg-slate-950 px-6 py-8 text-white sm:px-10">
-            {/* Dark header: white logo (dryhome-logo.png), centred, uncropped. */}
+            {/* Dark header: Comfortaa logo for dark backgrounds, centred, uncropped. */}
             <div className="flex justify-center">
               <Image
-                src="/dryhome-logo.png"
+                src="/dryhome-comfortaa-wide-dark.png"
                 alt="Dry Home Damp Proofing Solutions"
-                width={230}
-                height={90}
-                className="h-auto w-52 object-contain"
+                width={1200}
+                height={334}
+                className="h-auto w-64 max-w-full object-contain sm:w-80"
                 priority
               />
             </div>

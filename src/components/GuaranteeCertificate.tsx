@@ -56,10 +56,10 @@ export default function GuaranteeCertificate({
           <header className="flex flex-col items-center gap-[0.6em] sm:flex-row sm:items-center sm:gap-[1em]">
             <div className="w-[45%] max-w-[150px] shrink-0 sm:w-[24%] sm:max-w-none">
               <Image
-                src="/dryhome-guarantee-logo.png"
+                src="/dryhome-comfortaa-stacked-light.png"
                 alt={company.name}
-                width={616}
-                height={392}
+                width={800}
+                height={562}
                 priority
                 className="h-auto w-full max-w-[94pt]"
               />

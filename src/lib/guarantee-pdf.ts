@@ -459,7 +459,7 @@ function loadCertificateFont(): Promise<string> {
 
 async function loadCertificateLogoDataUri() {
   try {
-    const logo = await readPublicAsset("dryhome-guarantee-logo.png");
+    const logo = await readPublicAsset("dryhome-comfortaa-stacked-light.png");
 
     return `data:image/png;base64,${logo.toString("base64")}`;
   } catch (error) {

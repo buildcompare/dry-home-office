@@ -2,9 +2,9 @@
    Never caches pages (HTML), API responses, PDFs or anything signed-in;
    those always go to the network. If a page can't load offline, the
    offline page is shown instead. */
-const CACHE = "dryhome-static-v1";
+const CACHE = "dryhome-static-v2";
 const OFFLINE_URL = "/offline.html";
-const PRECACHE = [OFFLINE_URL, "/dryhome-logo.png", "/dryhome-logo-light.png", "/icons/icon-192.png"];
+const PRECACHE = [OFFLINE_URL, "/dryhome-comfortaa-stacked-dark.png", "/dryhome-comfortaa-stacked-light.png", "/dryhome-comfortaa-wide-light.png", "/dryhome-comfortaa-wide-dark.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));

@@ -33,7 +33,7 @@ export function buildStaffInviteHtml({ name, link, origin }: { name: string; lin
     <div style="max-width:640px;margin:0 auto;padding:32px 20px;">
       <div style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
         <div style="background:#252525;padding:24px 32px;text-align:center;border-bottom:4px solid #f29e23;">
-          <img src="${escapeHtml(origin)}/dryhome-logo.png" width="160" height="160" alt="Dry Home Damp Proofing Solutions" style="display:block;margin:-40px auto -44px auto;width:160px;height:160px;border:0;">
+          <img src="${escapeHtml(origin)}/dryhome-comfortaa-wide-dark.png" width="260" height="72" alt="Dry Home Damp Proofing Solutions" style="display:block;margin:0 auto;width:260px;max-width:100%;height:auto;border:0;">
           <div style="margin-top:4px;color:#cbd5e1;font-size:12px;letter-spacing:0.25em;font-weight:700;">STAFF</div>
         </div>
         <div style="height:4px;background:#be1e2d;line-height:4px;font-size:0;">&nbsp;</div>

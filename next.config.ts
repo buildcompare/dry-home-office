@@ -17,12 +17,12 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/guarantees/*/pdf": [
       "./public/fonts/Carlito-*.ttf",
-      "./public/dryhome-guarantee-logo.png",
+      "./public/dryhome-comfortaa-stacked-light.png",
       "./public/signature-james-telford.png",
     ],
     "/guarantees/*/send": [
       "./public/fonts/Carlito-*.ttf",
-      "./public/dryhome-guarantee-logo.png",
+      "./public/dryhome-comfortaa-stacked-light.png",
       "./public/signature-james-telford.png",
     ],
   },
